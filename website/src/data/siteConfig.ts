@@ -14,6 +14,9 @@ export interface SiteConfig {
   readonly releaseDate: string | null;
   readonly sha256: string | null;
   readonly releasePageUrl: string | null;
+  readonly manualUrl: string | null;
+  readonly manualFilename: string;
+  readonly manualFileSize: string | null;
   readonly releaseHighlights: readonly string[];
   readonly githubUrl: string;
   readonly repoIsPublic: boolean;
@@ -37,10 +40,13 @@ export const siteConfig: SiteConfig = {
     "https://github.com/akuirulanam5-prog/HILALONE/releases/download/v1.1.3/HILALONE_Setup_v1.1.3.exe",
   installerFilename: "HILALONE_Setup_v1.1.3.exe",
   fileSize: "88,1 MB (92.398.103 byte)",
-  supportedWindows: "Windows 10 (64-bit, teruji) · Target Windows 11 (64-bit, belum diuji langsung)",
+  supportedWindows: "Windows 10 dan 11 (64-bit, teruji)",
   releaseDate: "18 November 2026",
   sha256: "5942f4905c854c79db5413c35c9f584b93119edd035f4dff1d9b6bcdeabda4d7",
   releasePageUrl: "https://github.com/akuirulanam5-prog/HILALONE/releases/tag/v1.1.3",
+  manualUrl: "/docs/HILALONE_User_Manual_v1.1.3.pdf",
+  manualFilename: "HILALONE_User_Manual_v1.1.3.pdf",
+  manualFileSize: "3,67 MB (38 halaman)",
   releaseHighlights: [
     "Scientific Processing Timeline & Report Schema v2.0 (*_processing_report.json) yang merekam perjalanan lengkap pengolahan citra sejak Open Image hingga foto hasil tersimpan.",
     "Pencatatan User Interaction Timeline, Workflow Idle Interval, Save Transaction (memisahkan durasi dialog Save dari durasi tulis disk), serta deduplikasi sumber Video/SER.",

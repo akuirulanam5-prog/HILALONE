@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Clock, Copy, Download, ExternalLink, ShieldAlert } from "lucide-react";
+import { BookOpen, Check, Clock, Copy, Download, ExternalLink, ShieldAlert } from "lucide-react";
 import { SectionHeader } from "../components/SectionHeader";
 import { siteConfig } from "../data/siteConfig";
 
@@ -43,6 +43,18 @@ export function DownloadSection() {
                   <Download size={18} aria-hidden="true" />
                   <span>Unduh {siteConfig.installerFilename}</span>
                 </a>
+
+                {siteConfig.manualUrl ? (
+                  <a
+                    href={siteConfig.manualUrl}
+                    className="btn btn--navy-outline"
+                    download={siteConfig.manualFilename}
+                    rel="noopener noreferrer"
+                  >
+                    <BookOpen size={17} aria-hidden="true" />
+                    <span>Unduh Panduan Pengguna (PDF)</span>
+                  </a>
+                ) : null}
 
                 {siteConfig.repoIsPublic ? (
                   <a
@@ -125,6 +137,15 @@ export function DownloadSection() {
                 <dt className="meta-kv__k">Dukungan Windows</dt>
                 <dd className="meta-kv__v">{siteConfig.supportedWindows}</dd>
               </div>
+              {siteConfig.manualUrl ? (
+                <div className="download-meta-grid__full">
+                  <dt className="meta-kv__k">Panduan Pengguna (PDF)</dt>
+                  <dd className="meta-kv__v">
+                    <span className="meta-kv__mono">{siteConfig.manualFilename}</span>
+                    {siteConfig.manualFileSize ? ` · ${siteConfig.manualFileSize}` : ""}
+                  </dd>
+                </div>
+              ) : null}
               <div className="download-meta-grid__full">
                 <div className="meta-kv__head-row">
                   <dt className="meta-kv__k">SHA-256 Checksum</dt>

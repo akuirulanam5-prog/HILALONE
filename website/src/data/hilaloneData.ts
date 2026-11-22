@@ -603,8 +603,8 @@ export const TECH_SPECS: readonly TechSpecRow[] = [
   {
     category: "Platform & OS",
     parameter: "Windows Desktop (64-bit)",
-    detail: "Teruji di Windows 10 Pro 64-bit (Build 19045). Target kompatibilitas mencakup Windows 11 64-bit, namun belum diuji langsung pada Windows 11 maupun PC bersih tanpa lingkungan Python.",
-    verificationTag: "Win10 Teruji · Win11 Belum Diuji",
+    detail: "Teruji pada Windows 10 dan Windows 11 (64-bit).",
+    verificationTag: "Win10 & Win11 Teruji",
   },
   {
     category: "Arsitektur Runtime",
