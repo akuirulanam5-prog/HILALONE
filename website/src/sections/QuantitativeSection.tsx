@@ -27,8 +27,8 @@ const QUANT_PHASES: readonly QuantPhaseSpec[] = [
       "Inspeksi ROI sinyal & beberapa ROI latar langit",
     ],
     exports: "Ekspor CSV, JSON, ROI JSON, & Histogram CSV langsung ke folder sumber.",
-    image: "/images/product/06-quantitative-photometry.webp",
-    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan Phase 1 Photometry pada data demonstrasi sintetis",
+    image: "/images/product/real-09-quantitative-workspace.webp",
+    alt: "Workspace aktual Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan data linear float32 moon.avi pada tab Fotometri",
   },
   {
     id: "phase2",
@@ -83,6 +83,14 @@ export function QuantitativeSection() {
           subtitle="Workspace analisis kuantitatif terintegrasi dengan sinkronisasi layer citra dan ROI aktif untuk mengevaluasi fotometri, morfologi, dan geometri sabit secara terstruktur."
         />
 
+        <div className="quant-flow-connector" aria-hidden="true">
+          <span>01 PHOTOMETRY</span>
+          <span className="quant-flow-line" />
+          <span>02 MORPHOMETRY</span>
+          <span className="quant-flow-line" />
+          <span>03 GEOMETRY</span>
+        </div>
+
         <div className="quant-tabs" role="tablist" aria-label="Fase Analisis Kuantitatif">
           {QUANT_PHASES.map((phase) => {
             const IconComp = PHASE_ICONS[phase.id];
@@ -103,7 +111,7 @@ export function QuantitativeSection() {
           })}
         </div>
 
-        <div className="quant-showcase" role="tabpanel">
+        <div key={active.id} className="quant-showcase quant-showcase--animated" role="tabpanel">
           <div className="quant-showcase__info">
             <span className="quant-showcase__eyebrow">{active.badge}</span>
             <h3 className="quant-showcase__title">{active.title}</h3>
@@ -131,7 +139,7 @@ export function QuantitativeSection() {
               loading="lazy"
             />
             <figcaption>
-              Tangkapan layar aktual HILALONE v1.2.0 — {active.title} (data demonstrasi sintetis)
+              Tangkapan layar aktual HILALONE v1.2.0 — {active.title}
             </figcaption>
           </figure>
         </div>

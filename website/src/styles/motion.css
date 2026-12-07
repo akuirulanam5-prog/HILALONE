@@ -1,0 +1,374 @@
+/* ============================================================================
+ * HILALONE — LIVING OBSERVATORY MOTION SYSTEM (motion.css)
+ * GPU-accelerated (transform, opacity, SVG stroke), restrained, scientific,
+ * and 100% compliant with prefers-reduced-motion.
+ * ============================================================================ */
+
+:root {
+  --duration-press: 120ms;
+  --duration-fast: 180ms;
+  --duration-normal: 280ms;
+  --duration-slow: 420ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --reveal-offset: 18px;
+  --hover-lift: -3px;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+/* Scroll margin agar fixed header tidak menutupi judul section saat anchor click */
+section[id] {
+  scroll-margin-top: calc(var(--nav-height, 72px) + 16px);
+}
+
+/* ----------------------------------------------------------------------------
+ * 1. Thin Scroll Progress Indicator (GPU scaleX, zero layout thrashing)
+ * -------------------------------------------------------------------------- */
+.scroll-progress-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2.5px;
+  z-index: 1200;
+  pointer-events: none;
+  background: transparent;
+}
+
+.scroll-progress-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #0369a1 0%, #38bdf8 65%, #7dd3fc 100%);
+  will-change: transform;
+}
+
+/* ----------------------------------------------------------------------------
+ * 2. Hero Signature Animation — THE CRESCENT IN MOTION
+ *    - Crescent stroke draw -> subtle fill fade-in -> stops cleanly
+ *    - Slow orbital guide marker dot along elliptical path
+ *    - Subtle observatory coordinate grid & technical ticks
+ * -------------------------------------------------------------------------- */
+.hero-observatory-bg {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.hero-observatory-svg {
+  position: absolute;
+  top: -40px;
+  right: -30px;
+  width: min(560px, 65vw);
+  height: auto;
+  opacity: 0.72;
+}
+
+.obs-grid-line {
+  stroke: rgba(148, 179, 219, 0.08);
+  stroke-width: 0.75;
+}
+
+.obs-orbit-arc {
+  stroke: rgba(56, 189, 248, 0.2);
+  stroke-width: 1;
+  stroke-dasharray: 4 6;
+  fill: none;
+  opacity: 0;
+  animation: obsFadeIn 0.8s var(--ease-out) 0.25s forwards;
+}
+
+.obs-orbit-arc--outer {
+  stroke: rgba(148, 179, 219, 0.14);
+  stroke-dasharray: 2 8;
+  animation-delay: 0.35s;
+}
+
+.obs-crescent-stroke {
+  stroke: rgba(125, 211, 252, 0.62);
+  stroke-width: 1.5;
+  fill: rgba(56, 189, 248, 0.0);
+  stroke-dasharray: 520;
+  stroke-dashoffset: 520;
+  animation:
+    obsCrescentDraw 1.25s var(--ease-out) 0.1s forwards,
+    obsCrescentFill 0.65s var(--ease-out) 1.05s forwards;
+}
+
+.obs-orbit-rotator {
+  transform-origin: 260px 210px;
+  animation: obsOrbitSlow 36s linear infinite;
+}
+
+.obs-orbit-rotator--reverse {
+  transform-origin: 260px 210px;
+  animation: obsOrbitSlowReverse 54s linear infinite;
+}
+
+.obs-star-dot {
+  fill: rgba(224, 242, 254, 0.45);
+  animation: obsStarPulse 5.5s var(--ease-in-out) infinite;
+}
+
+.obs-star-dot--b {
+  animation-delay: 1.8s;
+}
+
+.obs-star-dot--c {
+  animation-delay: 3.4s;
+}
+
+/* Hentikan animasi latar saat tab browser tersembunyi untuk menghemat CPU/baterai */
+body.is-tab-hidden .obs-orbit-rotator,
+body.is-tab-hidden .obs-orbit-rotator--reverse,
+body.is-tab-hidden .obs-star-dot {
+  animation-play-state: paused;
+}
+
+@keyframes obsFadeIn {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes obsCrescentDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes obsCrescentFill {
+  to {
+    fill: rgba(56, 189, 248, 0.09);
+  }
+}
+
+@keyframes obsOrbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes obsOrbitSlowReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes obsStarPulse {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 3. Hero Entrance Choreography (stagger singkat, tidak menahan interaksi)
+ * -------------------------------------------------------------------------- */
+.hero__grid {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-enter {
+  opacity: 0;
+  transform: translateY(12px);
+  animation: heroEnterUp var(--duration-slow) var(--ease-out) forwards;
+}
+
+.hero-enter--d1 { animation-delay: 40ms; }
+.hero-enter--d2 { animation-delay: 100ms; }
+.hero-enter--d3 { animation-delay: 160ms; }
+.hero-enter--d4 { animation-delay: 220ms; }
+.hero-enter--d5 { animation-delay: 280ms; }
+.hero-enter--d6 { animation-delay: 320ms; }
+
+@keyframes heroEnterUp {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Subtle elevation & crisp framing on Hero Product Showcase */
+.hero-visual {
+  transition: transform var(--duration-normal) var(--ease-out), box-shadow var(--duration-normal) var(--ease-out);
+}
+
+.hero-visual:hover {
+  transform: translateY(-2px);
+}
+
+.hero-visual__screen img {
+  transition: opacity var(--duration-fast) var(--ease-in-out);
+}
+
+/* ----------------------------------------------------------------------------
+ * 4. One-Shot Scroll Reveal System (IntersectionObserver)
+ * -------------------------------------------------------------------------- */
+.reveal-section {
+  opacity: 0;
+  transform: translateY(var(--reveal-offset));
+  transition:
+    opacity var(--duration-slow) var(--ease-out),
+    transform var(--duration-slow) var(--ease-out);
+}
+
+.reveal-section.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ----------------------------------------------------------------------------
+ * 5. Micro-Interactions (Buttons, Navigation, Screenshots, Quantitative Flow)
+ * -------------------------------------------------------------------------- */
+.btn {
+  transition:
+    transform var(--duration-press) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-in-out),
+    border-color var(--duration-fast) var(--ease-in-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.btn:hover {
+  transform: translateY(-1.5px);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.btn--primary:hover svg {
+  transform: translateY(1.5px);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+/* Screenshot gallery cards: gentle lift & subtle image zoom */
+.gallery-card,
+.feature-card,
+.hero-pillar {
+  transition:
+    transform var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-in-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.gallery-card:hover,
+.feature-card:hover {
+  transform: translateY(var(--hover-lift));
+}
+
+.gallery-card img {
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.gallery-card:hover img {
+  transform: scale(1.022);
+}
+
+/* Quantitative Phase Connector (Photometry -> Morphometry -> Geometry) */
+.quant-flow-connector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.quant-flow-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(3, 105, 161, 0.45), rgba(56, 189, 248, 0.15));
+}
+
+/* Tab panel crossfade */
+.quant-showcase--animated {
+  animation: tabPanelReveal var(--duration-normal) var(--ease-out);
+}
+
+@keyframes tabPanelReveal {
+  from {
+    opacity: 0.45;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Lightbox smooth entrance */
+.lightbox-backdrop {
+  animation: lightboxFade var(--duration-fast) var(--ease-out);
+}
+
+@keyframes lightboxFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 6. Responsive Restraint (Mobile <= 768px)
+ * -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .hero-observatory-svg {
+    width: 320px;
+    opacity: 0.4;
+  }
+  .obs-orbit-rotator,
+  .obs-orbit-rotator--reverse {
+    animation: none;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+ * 7. Accessibility — Mandatory prefers-reduced-motion support
+ * -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .hero-enter,
+  .reveal-section,
+  .obs-orbit-arc,
+  .obs-crescent-stroke,
+  .obs-orbit-rotator,
+  .obs-orbit-rotator--reverse,
+  .obs-star-dot,
+  .quant-showcase--animated,
+  .lightbox-backdrop {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+  }
+  .btn:hover,
+  .btn:active,
+  .gallery-card:hover,
+  .gallery-card:hover img,
+  .feature-card:hover,
+  .hero-visual:hover {
+    transform: none !important;
+  }
+}

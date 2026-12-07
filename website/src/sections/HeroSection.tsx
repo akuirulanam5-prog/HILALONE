@@ -14,43 +14,62 @@ export function HeroSection() {
     <section id="beranda" className="hero">
       <div className="container">
         <div className="hero-frame">
-          <svg
-            className="hero-crescent-arc"
-            viewBox="0 0 260 260"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              className="hero-crescent-arc__path"
-              d="M210 42 A112 112 0 1 0 210 218 A88 88 0 1 1 210 42 Z"
-              stroke="currentColor"
-              strokeWidth="1.25"
-            />
-          </svg>
+          {/* Signature Astronomical Motion: THE CRESCENT IN MOTION */}
+          <div className="hero-observatory-bg" aria-hidden="true">
+            <svg className="hero-observatory-svg" viewBox="0 0 520 420" fill="none">
+              {/* Coordinate reference lines */}
+              <line className="obs-grid-line" x1="260" y1="20" x2="260" y2="400" />
+              <line className="obs-grid-line" x1="40" y1="210" x2="480" y2="210" />
+              <circle className="obs-orbit-arc" cx="260" cy="210" r="126" />
+              <circle className="obs-orbit-arc obs-orbit-arc--outer" cx="260" cy="210" r="174" />
+
+              {/* Crescent outline drawn smoothly once on entrance */}
+              <path
+                className="obs-crescent-stroke"
+                d="M312 126 A92 92 0 1 0 312 294 A72 72 0 1 1 312 126 Z"
+              />
+
+              {/* Slow orbital guide markers */}
+              <g className="obs-orbit-rotator">
+                <circle cx="386" cy="210" r="3.2" fill="#38bdf8" opacity="0.75" />
+                <circle cx="386" cy="210" r="7" stroke="rgba(56,189,248,0.28)" strokeWidth="1" />
+              </g>
+              <g className="obs-orbit-rotator--reverse">
+                <circle cx="260" cy="36" r="2.2" fill="#93c5fd" opacity="0.55" />
+              </g>
+
+              {/* Subtle static star field markers */}
+              <circle className="obs-star-dot" cx="118" cy="78" r="1.4" />
+              <circle className="obs-star-dot obs-star-dot--b" cx="442" cy="112" r="1.6" />
+              <circle className="obs-star-dot obs-star-dot--c" cx="408" cy="348" r="1.3" />
+              <circle className="obs-star-dot obs-star-dot--b" cx="84" cy="316" r="1.2" />
+            </svg>
+          </div>
+
           <div className="hero__grid">
             <div className="hero__copy">
-              <div className="hero__meta">
+              <div className="hero__meta hero-enter hero-enter--d1">
                 <Telescope size={15} aria-hidden="true" />
                 <span>
                   {siteConfig.appName} v{siteConfig.version} · {siteConfig.platform}
                 </span>
               </div>
 
-              <h1 id="konten-judul" className="hero__title" tabIndex={-1}>
+              <h1 id="konten-judul" className="hero__title hero-enter hero-enter--d2" tabIndex={-1}>
                 See the Crescent.{" "}
                 <span className="hero__title-accent">Measure the Evidence.</span>
               </h1>
 
-              <p className="hero__desc">
+              <p className="hero__desc hero-enter hero-enter--d3">
                 HILALONE mengintegrasikan pengolahan citra, deteksi kandidat hilal, dan analisis
                 kuantitatif dalam satu perangkat lunak desktop Windows yang deterministik.
               </p>
 
-              <blockquote className="hero__philosophy">
+              <blockquote className="hero__philosophy hero-enter hero-enter--d4">
                 &ldquo;{siteConfig.philosophy}&rdquo;
               </blockquote>
 
-              <div className="hero__actions">
+              <div className="hero__actions hero-enter hero-enter--d5">
                 <a href="#unduh" className="btn btn--primary">
                   <Download size={18} aria-hidden="true" />
                   <span>Download for Windows (v{siteConfig.version})</span>
@@ -61,7 +80,10 @@ export function HeroSection() {
                 </a>
               </div>
 
-              <dl className="hero__highlights" aria-label={`Ringkasan teknis versi ${siteConfig.version}`}>
+              <dl
+                className="hero__highlights hero-enter hero-enter--d6"
+                aria-label={`Ringkasan teknis versi ${siteConfig.version}`}
+              >
                 {HERO_HIGHLIGHTS.map((item) => (
                   <div key={item.label} className="highlight-stat">
                     <dt className="highlight-stat__label">{item.label}</dt>
@@ -71,7 +93,7 @@ export function HeroSection() {
               </dl>
             </div>
 
-            <div className="hero__visual-col">
+            <div className="hero__visual-col hero-enter hero-enter--d5">
               <HeroVisualShowcase />
             </div>
           </div>

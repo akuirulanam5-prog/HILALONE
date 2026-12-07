@@ -1,4 +1,6 @@
 import { Navbar } from "./components/Navbar";
+import { ScrollProgressBar } from "./components/ScrollProgressBar";
+import { useObservatoryMotion } from "./hooks/useScrollReveal";
 import { AboutSection } from "./sections/AboutSection";
 import { DownloadSection } from "./sections/DownloadSection";
 import { FaqSection } from "./sections/FaqSection";
@@ -13,24 +15,27 @@ import { SpecificationsSection } from "./sections/SpecificationsSection";
 import { WorkflowSection } from "./sections/WorkflowSection";
 
 export function App() {
+  useObservatoryMotion();
+
   return (
     <div className="app-shell">
+      <ScrollProgressBar />
       <a className="skip-link visually-hidden" href="#konten-judul">
         Langsung ke konten utama
       </a>
       <Navbar />
       <main id="konten-utama">
         <HeroSection />
-        <FeaturesSection />
-        <QuantitativeSection />
-        <WorkflowSection />
-        <PreviewGallerySection />
-        <AboutSection />
-        <ScientificIntegritySection />
-        <SpecificationsSection />
-        <RoadmapSection />
-        <DownloadSection />
-        <FaqSection />
+        <div className="reveal-section"><FeaturesSection /></div>
+        <div className="reveal-section"><QuantitativeSection /></div>
+        <div className="reveal-section"><WorkflowSection /></div>
+        <div className="reveal-section"><PreviewGallerySection /></div>
+        <div className="reveal-section"><AboutSection /></div>
+        <div className="reveal-section"><ScientificIntegritySection /></div>
+        <div className="reveal-section"><SpecificationsSection /></div>
+        <div className="reveal-section"><RoadmapSection /></div>
+        <div className="reveal-section"><DownloadSection /></div>
+        <div className="reveal-section"><FaqSection /></div>
       </main>
       <Footer />
     </div>
