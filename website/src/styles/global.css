@@ -6,7 +6,6 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: calc(var(--nav-height) + var(--space-4));
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
@@ -56,7 +55,7 @@ code {
 
 section[id],
 footer[id] {
-  scroll-margin-top: calc(var(--nav-height) + var(--space-4));
+  scroll-margin-top: var(--nav-height, 72px);
 }
 
 :focus-visible {

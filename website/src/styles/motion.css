@@ -34,9 +34,9 @@ html {
   scroll-behavior: smooth;
 }
 
-/* Scroll margin agar fixed header tidak menutupi judul section saat anchor click */
+/* Scroll margin pas setinggi fixed navbar agar mendarat tepat di atas section */
 section[id] {
-  scroll-margin-top: calc(var(--nav-height, 72px) + 16px);
+  scroll-margin-top: var(--nav-height, 72px);
 }
 
 /* ----------------------------------------------------------------------------
