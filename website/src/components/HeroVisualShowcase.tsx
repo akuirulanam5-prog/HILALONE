@@ -19,7 +19,7 @@ const SHOWCASE_MODES: Record<
     badge: "moon.avi · 300 Frame",
     src: "/images/product/real-03-processing-result.webp",
     alt: "Tangkapan layar aktual HILALONE v1.2.0 menampilkan hasil pemrosesan otomatis BASIC pada 300 frame moon.avi",
-    caption: "Hasil pemrosesan otomatis BASIC (300 frame moon.avi + Flat-Field + Auto RBF + CLAHE)",
+    caption: "Hasil pemrosesan otomatis BASIC — 300 frame moon.avi + Flat-Field + Auto RBF + CLAHE",
     isNight: false,
   },
   ahd: {
@@ -35,7 +35,7 @@ const SHOWCASE_MODES: Record<
     badge: "DWM Titlebar Sync",
     src: "/images/product/real-10-welcome-night.webp",
     alt: "Tangkapan layar aktual HILALONE v1.2.0 dalam tema Night Vision Red",
-    caption: "Tema observasi malam Night Vision Red tersinkron penuh hingga title bar Windows",
+    caption: "Tema observasi malam Night Vision Red — tersinkron penuh hingga title bar Windows",
     isNight: true,
   },
 };

@@ -49,51 +49,59 @@ section[id] {
 
 /* ----------------------------------------------------------------------------
  * 2. Hero Signature Animation — THE CRESCENT IN MOTION
+ *    - Unobstructed dedicated observatory stage on the right of Hero Tier 1
  *    - Crescent stroke draw -> subtle fill fade-in -> stops cleanly
- *    - Slow orbital guide marker dot along elliptical path
- *    - Subtle observatory coordinate grid & technical ticks
+ *    - Two slow counter-rotating orbital guide markers
+ *    - Subtle observatory coordinate grid, reticle ticks & star field
  * -------------------------------------------------------------------------- */
-.hero-observatory-bg {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  z-index: 0;
+.hero-observatory-svg {
+  display: block;
+  width: min(440px, 100%);
+  height: auto;
+  overflow: visible;
 }
 
-.hero-observatory-svg {
-  position: absolute;
-  top: -40px;
-  right: -30px;
-  width: min(560px, 65vw);
-  height: auto;
-  opacity: 0.72;
+.obs-aura {
+  opacity: 0;
+  animation: obsFadeIn 1.1s var(--ease-out) 0.45s forwards;
 }
 
 .obs-grid-line {
-  stroke: rgba(148, 179, 219, 0.08);
-  stroke-width: 0.75;
+  stroke: rgba(148, 179, 219, 0.14);
+  stroke-width: 0.8;
+}
+
+.obs-grid-line--diag {
+  stroke: rgba(148, 179, 219, 0.06);
+  stroke-dasharray: 2 6;
+}
+
+.obs-tick {
+  stroke: rgba(125, 211, 252, 0.38);
+  stroke-width: 1;
 }
 
 .obs-orbit-arc {
-  stroke: rgba(56, 189, 248, 0.2);
+  stroke: rgba(56, 189, 248, 0.28);
   stroke-width: 1;
   stroke-dasharray: 4 6;
   fill: none;
   opacity: 0;
-  animation: obsFadeIn 0.8s var(--ease-out) 0.25s forwards;
+  animation: obsFadeIn 0.8s var(--ease-out) 0.2s forwards;
 }
 
 .obs-orbit-arc--outer {
-  stroke: rgba(148, 179, 219, 0.14);
+  stroke: rgba(148, 179, 219, 0.2);
   stroke-dasharray: 2 8;
-  animation-delay: 0.35s;
+  animation-delay: 0.32s;
 }
 
 .obs-crescent-stroke {
-  stroke: rgba(125, 211, 252, 0.62);
-  stroke-width: 1.5;
-  fill: rgba(56, 189, 248, 0.0);
+  stroke: rgba(125, 211, 252, 0.88);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: rgba(56, 189, 248, 0);
   stroke-dasharray: 520;
   stroke-dashoffset: 520;
   animation:
@@ -102,17 +110,17 @@ section[id] {
 }
 
 .obs-orbit-rotator {
-  transform-origin: 260px 210px;
+  transform-origin: 230px 190px;
   animation: obsOrbitSlow 36s linear infinite;
 }
 
 .obs-orbit-rotator--reverse {
-  transform-origin: 260px 210px;
+  transform-origin: 230px 190px;
   animation: obsOrbitSlowReverse 54s linear infinite;
 }
 
 .obs-star-dot {
-  fill: rgba(224, 242, 254, 0.45);
+  fill: rgba(224, 242, 254, 0.6);
   animation: obsStarPulse 5.5s var(--ease-in-out) infinite;
 }
 
@@ -145,7 +153,7 @@ body.is-tab-hidden .obs-star-dot {
 
 @keyframes obsCrescentFill {
   to {
-    fill: rgba(56, 189, 248, 0.09);
+    fill: rgba(56, 189, 248, 0.14);
   }
 }
 
@@ -206,7 +214,7 @@ body.is-tab-hidden .obs-star-dot {
 
 /* Subtle elevation & crisp framing on Hero Product Showcase */
 .hero-visual {
-  transition: transform var(--duration-normal) var(--ease-out), box-shadow var(--duration-normal) var(--ease-out);
+  transition: transform var(--duration-normal) var(--ease-out), box-shadow var(--duration-normal) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
 }
 
 .hero-visual:hover {
@@ -214,7 +222,16 @@ body.is-tab-hidden .obs-star-dot {
 }
 
 .hero-visual__screen img {
-  transition: opacity var(--duration-fast) var(--ease-in-out);
+  animation: heroScreenFade var(--duration-fast) var(--ease-out);
+}
+
+@keyframes heroScreenFade {
+  from {
+    opacity: 0.65;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* ----------------------------------------------------------------------------
@@ -332,8 +349,7 @@ body.is-tab-hidden .obs-star-dot {
  * -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
   .hero-observatory-svg {
-    width: 320px;
-    opacity: 0.4;
+    width: min(310px, 100%);
   }
   .obs-orbit-rotator,
   .obs-orbit-rotator--reverse {
@@ -350,11 +366,13 @@ body.is-tab-hidden .obs-star-dot {
   }
   .hero-enter,
   .reveal-section,
+  .obs-aura,
   .obs-orbit-arc,
   .obs-crescent-stroke,
   .obs-orbit-rotator,
   .obs-orbit-rotator--reverse,
   .obs-star-dot,
+  .hero-visual__screen img,
   .quant-showcase--animated,
   .lightbox-backdrop {
     animation: none !important;
