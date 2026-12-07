@@ -27,8 +27,8 @@ const QUANT_PHASES: readonly QuantPhaseSpec[] = [
       "Inspeksi ROI sinyal & beberapa ROI latar langit",
     ],
     exports: "Ekspor CSV, JSON, ROI JSON, & Histogram CSV langsung ke folder sumber.",
-    image: "/images/product/real-09-quantitative-workspace.webp",
-    alt: "Workspace aktual Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan data linear float32 moon.avi pada tab Fotometri",
+    image: "/images/product/real-quant-phase1-photometry.webp",
+    alt: "Hasil nyata Phase 1 Photometry HILALONE v1.2.0 pada moon.avi (SNR Lokal 5.58 sigma, CNR 3.32, Kontras Rel 0.939)",
   },
   {
     id: "phase2",
@@ -43,8 +43,8 @@ const QUANT_PHASES: readonly QuantPhaseSpec[] = [
       "Profil ketebalan sabit (thickness profile) sepanjang busur",
     ],
     exports: "Ekspor Mask PNG, Morphometry Overlay PNG, Morphometry CSV/JSON, & Thickness Profile CSV.",
-    image: "/images/product/07-quantitative-morphometry.webp",
-    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan Phase 2 Morphometry dengan mask, centerline, dan profil ketebalan",
+    image: "/images/product/real-quant-phase2-morphometry.webp",
+    alt: "Hasil nyata Phase 2 Morphometry HILALONE v1.2.0 pada moon.avi (Mask Area 13117 px2, Max Feret 912.3 px, centerline, dan profil ketebalan)",
   },
   {
     id: "phase3",
@@ -59,8 +59,8 @@ const QUANT_PHASES: readonly QuantPhaseSpec[] = [
       "Analisis residual sudut & profil kelengkungan lokal",
     ],
     exports: "Ekspor Geometry SVG, Geometry Overlay PNG, Curvature CSV, Residuals CSV, & Geometry JSON.",
-    image: "/images/product/08-quantitative-geometry.webp",
-    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan Phase 3 Geometry dengan circle fitting, chord, sagitta, dan kelengkungan",
+    image: "/images/product/real-quant-phase3-geometry.webp",
+    alt: "Hasil nyata Phase 3 Geometry HILALONE v1.2.0 pada moon.avi (Sudut Pusat 90.83 derajat, Circle Fit EXCELLENT, Radius 630.1 px, chord, sagitta, dan grafik kelengkungan)",
   },
 ];
 

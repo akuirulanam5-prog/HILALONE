@@ -450,14 +450,36 @@ export const SCREENSHOTS: readonly ScreenshotItem[] = [
     isSyntheticSample: false,
   },
   {
-    id: "real-09-quantitative-workspace",
-    title: "Quantitative Hilal Analysis (Phase 1–3)",
+    id: "real-quant-phase1",
+    title: "Quantitative Phase 1 — Photometry (SNR 5.58 σ)",
     category: "Quantitative Analysis",
-    src1600: "/images/product/real-09-quantitative-workspace.webp",
-    src800: "/images/product/real-09-quantitative-workspace.webp",
-    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 menampilkan citra linear float32 moon.avi dengan tab Fotometri, Morfometri, Geometri 180°, dan Audit & Ekspor.",
+    src1600: "/images/product/real-quant-phase1-photometry.webp",
+    src800: "/images/product/real-quant-phase1-photometry.webp",
+    alt: "Hasil Phase 1 Photometry HILALONE v1.2.0 pada moon.avi dengan SNR Lokal 5.58 sigma, CNR 3.32, dan tabel statistik ROI.",
     caption:
-      "Workspace Quantitative Hilal Analysis (Phase 1–3) pada cabang Linear Scientific float32 (1280×960 px) untuk fotometri, morfometri, dan geometri.",
+      "Phase 1 Photometry pada data linear float32 moon.avi: SNR Lokal 5.58 σ, CNR 3.32, Net Flux 99.931, serta statistik Signal & Multi-BG.",
+    isSyntheticSample: false,
+  },
+  {
+    id: "real-quant-phase2",
+    title: "Quantitative Phase 2 — Morphometry & Profil Ketebalan",
+    category: "Quantitative Analysis",
+    src1600: "/images/product/real-quant-phase2-morphometry.webp",
+    src800: "/images/product/real-quant-phase2-morphometry.webp",
+    alt: "Hasil Phase 2 Morphometry HILALONE v1.2.0 pada moon.avi dengan mask sabit, centerline A-B, Mask Area 13117 px2, dan grafik Profil Ketebalan.",
+    caption:
+      "Phase 2 Morphometry: mask sabit terverifikasi (13.117 px²), centerline ujung A–B, Max Feret 912,3 px, dan grafik Profil Ketebalan.",
+    isSyntheticSample: false,
+  },
+  {
+    id: "real-quant-phase3",
+    title: "Quantitative Phase 3 — Geometry & Kelengkungan (90.83°)",
+    category: "Quantitative Analysis",
+    src1600: "/images/product/real-quant-phase3-geometry.webp",
+    src800: "/images/product/real-quant-phase3-geometry.webp",
+    alt: "Hasil Phase 3 Geometry HILALONE v1.2.0 pada moon.avi dengan Circle Fit EXCELLENT, sudut busur 90.83 derajat, radius 630.1 px, chord, sagitta, dan grafik kelengkungan.",
+    caption:
+      "Phase 3 Geometry 180°: Circle Fit EXCELLENT (NRMSE 0.0024), sudut busur 90.83°, Radius 630.1 px, chord/sagitta, dan grafik kelengkungan lokal.",
     isSyntheticSample: false,
   },
   {

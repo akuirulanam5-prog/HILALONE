@@ -12,5 +12,7 @@ Seluruh tangkapan layar berikut diambil langsung dari aplikasi desktop **HILALON
 | `real-06-histogram-log.webp` | `v1.2.0` | Histogram & Statistik Citra (Skala Logaritmik) | `moon.avi` | `2026-12-07` | Standard Dark | Gallery |
 | `real-07-curves-editor.webp` | `v1.2.0` | Curves Adjustment (PCHIP — S-Curve) | `moon.avi` | `2026-12-07` | Standard Dark | Gallery |
 | `real-08-metadata-inspector.webp` | `v1.2.0` | Informasi Citra / Metadata Inspector (5 Kategori) | `moon.avi` | `2026-12-07` | Standard Dark | Gallery |
-| `real-09-quantitative-workspace.webp` | `v1.2.0` | Quantitative Hilal Analysis Workspace (Linear `float32`) | `moon.avi` | `2026-12-07` | Standard Dark | **Quantitative Phase 1** & Gallery |
+| `real-quant-phase1-photometry.webp` | `v1.2.0` | Quantitative Phase 1 — Photometry (`SNR 5.58 σ`, `CNR 3.32`) | `moon.avi` | `2026-12-07` | Standard Dark | **Quantitative Phase 1** & Gallery |
+| `real-quant-phase2-morphometry.webp` | `v1.2.0` | Quantitative Phase 2 — Morphometry (Mask, Centerline, Profil Ketebalan) | `moon.avi` | `2026-12-07` | Standard Dark | **Quantitative Phase 2** & Gallery |
+| `real-quant-phase3-geometry.webp` | `v1.2.0` | Quantitative Phase 3 — Geometry (`90.83°`, Circle Fit `EXCELLENT`, `R=630.1 px`) | `moon.avi` | `2026-12-07` | Standard Dark | **Quantitative Phase 3** & Gallery |
 | `real-10-welcome-night.webp` | `v1.2.0` | Tema Night Vision Red & DWM Titlebar | — | `2026-12-07` | Night Vision Red | **Hero Night Toggle** & Gallery |
