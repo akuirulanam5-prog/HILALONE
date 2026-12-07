@@ -93,50 +93,50 @@ export interface FaqItem {
 }
 
 export const HERO_HIGHLIGHTS = [
-  { label: "Presisi Internal", value: "float32 Linear" },
-  { label: "Profil Otomatis", value: "Basic · Medium · High" },
-  { label: "Unit Test Pytest", value: "278 Passed" },
-  { label: "Geometri Stacking", value: "Tanpa Warping / Align" },
+  { label: "Workflow Utama", value: "BASIC (Deterministik)" },
+  { label: "Analisis Kuantitatif", value: "Phase 1 · 2 · 3" },
+  { label: "Deteksi Kandidat", value: "AHD ALPHA (YOLO11n)" },
+  { label: "Penyimpanan Output", value: "Folder Sumber Aktif" },
 ] as const;
 
 export const HERO_PILLARS = [
   {
     id: "readonly",
     title: "Sumber Read-Only & float32",
-    summary: "Berkas observasi dibuka baca-saja dan diproses linear penuh tanpa kuantisasi 8-bit dini.",
+    summary: "Berkas observasi dibuka baca-saja, diproses float32 linear penuh, dan seluruh hasil/log diarahkan ke folder sumber.",
   },
   {
     id: "no-align",
-    title: "Stacking Tanpa Alignment Paksa",
-    summary: "Memvalidasi ukuran serta kanal mono/RGB dan menggabungkan frame tanpa warping geometris.",
+    title: "Workflow BASIC Tanpa Alignment Paksa",
+    summary: "Validasi ukuran serta kanal mono/RGB dan mean stacking deterministik tanpa warping geometris.",
   },
   {
     id: "split-output",
-    title: "Master Linear & Visual Terpisah",
-    summary: "Menyimpan FITS/TIFF float32 terpisah dari hasil stretch visual serta mode Night Vision Red.",
+    title: "Quantitative Phase 1–3 & AHD ALPHA",
+    summary: "Integrasi pengukuran fotometri, morfometri, geometri kelengkungan, serta deteksi kandidat AI opsional.",
   },
 ] as const;
 
 export const ABOUT_PILLARS = [
   {
-    title: "Reproducibility",
+    title: "Reproducibility (BASIC Workflow)",
     description:
-      "Tiga profil pemrosesan (Basic, Medium, High) didefinisikan secara deklaratif dengan riwayat parameter dan log berstempel waktu yang dapat ditinjau ulang.",
+      "Alur pemrosesan utama disederhanakan ke satu metode BASIC yang konsisten, dilengkapi riwayat parameter dan session log otomatis di folder sumber.",
   },
   {
     title: "Data Integrity",
     description:
-      "Berkas sumber selalu dibuka dalam mode baca-saja (read-only) serta dilindungi hash SHA-256, tanpa menimpa maupun memodifikasi citra asli.",
+      "Berkas sumber selalu dibuka dalam mode baca-saja (read-only), dilindungi proteksi anti-overwrite dan penulisan atomik, tanpa memodifikasi citra asli.",
   },
   {
-    title: "Scientific Processing",
+    title: "Quantitative Analysis Phase 1–3",
     description:
-      "Data linear ilmiah (FITS/TIFF float32) dipisahkan sepenuhnya dari hasil CLAHE dan transformasi tampilan (MTF/Asinh/GHS) agar nilai fisis tetap jujur.",
+      "Menyediakan pengukuran fotometri (SNR/CNR), segmentasi & profil ketebalan morfometri, serta circle/ellipse fitting dan analisis kelengkungan.",
   },
   {
-    title: "Astronomical Image Analysis",
+    title: "Astronomical Inspection & AHD",
     description:
-      "Dilengkapi pembacaan header FITS, statistik citra, jendela histogram linear/logaritmik, serta profil tema Night Vision Red untuk observasi malam.",
+      "Dilengkapi Histogram, Curves Adjustment PCHIP per-kanal, Metadata Inspector 5 kategori, AHD ALPHA (YOLO11n), serta tema Night Vision Red.",
   },
 ] as const;
 
@@ -322,93 +322,132 @@ export const FEATURES: readonly FeatureItem[] = [
     status: "TERUJI",
   },
   {
+    id: "curves-adjustment",
+    name: "Curves Adjustment (PCHIP)",
+    category: "Analisis, Log & Ekspor",
+    iconName: "SlidersHorizontal",
+    description: "Editor kurva interaktif PCHIP untuk RGB/Luminance serta kanal Red, Green, Blue terpisah dengan preset bawaan (Linear, S-Curve, Shadow Lift, Highlight Compress).",
+    benefit: "Memberi kontrol visual presisi tinggi pada tampilan sabit tanpa memodifikasi master linear.",
+    status: "TERUJI",
+  },
+  {
+    id: "ahd-alpha",
+    name: "Automatic Hilal Detection (AHD — ALPHA)",
+    category: "Analisis, Log & Ekspor",
+    iconName: "Sparkles",
+    description: "Deteksi kandidat sabit opsional berbasis YOLO11n (Standard Scan & Deep Scan TTA, lazy-loaded, CPU-ready) dengan preset confidence dan bounding box overlay.",
+    benefit: "Membantu peninjauan awal kandidat sabit secara cepat; skor bersifat prediktif dan tetap diverifikasi manusia.",
+    status: "PARSIAL",
+    statusNote: "Status ALPHA — bukan penentu visibilitas astronomis mandiri.",
+  },
+  {
+    id: "quantitative-analysis",
+    name: "Quantitative Hilal Analysis (Phase 1–3)",
+    category: "Analisis, Log & Ekspor",
+    iconName: "Gauge",
+    description: "Workspace kuantitatif untuk Photometry (SNR/CNR), Morphometry (segmentasi, centerline, ketebalan), dan Geometry (circle/ellipse fit, chord, sagitta, kelengkungan) dengan ekspor CSV/JSON/PNG/SVG.",
+    benefit: "Menyediakan bukti numerik dan geometris terukur dari struktur sabit pada ROI citra.",
+    status: "TERUJI",
+  },
+  {
     id: "night-vision-red",
-    name: "Night Vision Red Theme",
+    name: "Night Vision Red & Source-Based Storage",
     category: "Analisis, Log & Ekspor",
     iconName: "Moon",
-    description: "Mode tema merah astronomi beserta aset logo dan ikon khusus yang preferensinya tersimpan otomatis di konfigurasi pengguna.",
-    benefit: "Mengurangi silau layar saat aplikasi digunakan pada kondisi pengamatan senja atau malam.",
+    description: "Tema merah astronomi tersinkron sampai title bar Windows DWM, serta sistem penyimpanan terpusat yang mengarahkan semua ekspor dan session log ke folder berkas sumber aktif.",
+    benefit: "Nyaman untuk pengamatan malam dan menghilangkan pencarian folder berulang kali saat menyimpan hasil.",
     status: "TERUJI",
   },
 ];
 
 export const SCREENSHOTS: readonly ScreenshotItem[] = [
   {
-    id: "main-empty-dark",
-    title: "Main Image Viewer (Standard Dark)",
-    category: "Antarmuka Awal",
-    src1600: "/screenshots/main-empty-dark-1600.webp",
-    src800: "/screenshots/main-empty-dark-800.webp",
-    alt: "Tampilan utama HILALONE v1.1.1 mode Standard Dark dengan ikon dan logo resmi baru serta menu Help.",
+    id: "main-workspace-v120",
+    title: "Main Application Workspace (v1.2.0)",
+    category: "Antarmuka Utama",
+    src1600: "/images/product/01-main-workspace.webp",
+    src800: "/images/product/01-main-workspace.webp",
+    alt: "Tampilan utama HILALONE v1.2.0 dengan citra demonstrasi sabit terbuka, toolbar atas 8 ikon HD, dan panel kanan ringkas.",
     caption:
-      "Tampilan awal HILALONE v1.1.1 dalam tema Standard Dark: ikon ringkas baru di header, logo lengkap resmi di tengah viewport, menu Help (Update System), dan panel inspeksi kanan.",
-    isSyntheticSample: false,
+      "Antarmuka utama HILALONE v1.2.0 dalam tema Standard Dark: toolbar atas 8 ikon terkelompok, Image Viewer dengan toolbar bawah, dan panel kontrol BASIC.",
+    isSyntheticSample: true,
   },
   {
-    id: "processing-result-dark",
-    title: "Automated Image Processing & Result",
+    id: "processing-result-v120",
+    title: "Automated Processing — BASIC Workflow",
     category: "Pipeline Otomatis",
-    src1600: "/screenshots/processing-result-dark-1600.webp",
-    src800: "/screenshots/processing-result-dark-800.webp",
-    alt: "Hasil pemrosesan otomatis profil Basic standar pada sequence sintetis 8 frame di HILALONE.",
+    src1600: "/images/product/02-image-processing.webp",
+    src800: "/images/product/02-image-processing.webp",
+    alt: "Hasil pemrosesan otomatis workflow BASIC pada citra demonstrasi sabit sintetis di HILALONE v1.2.0.",
     caption:
-      "Antarmuka hasil pemrosesan otomatis profil Basic standar (8 frame). Catatan jujur: citra di viewer merupakan data uji sintetis (gradien langit, vignetting, dan sabit buatan), bukan foto observasi nyata.",
+      "Hasil pemrosesan otomatis BASIC (ekstraksi latar, CLAHE luminance-aware, dan stretch MTF) menggunakan data demonstrasi sabit sintetis.",
     isSyntheticSample: true,
   },
   {
-    id: "sequence-loaded-dark",
-    title: "Image Inspector & Sequence Loaded",
-    category: "Input & Sequence",
-    src1600: "/screenshots/sequence-loaded-dark-1600.webp",
-    src800: "/screenshots/sequence-loaded-dark-800.webp",
-    alt: "Tampilan HILALONE setelah memuat 8 frame TIFF sintetis sebelum pemrosesan dengan status kompatibilitas Ready.",
+    id: "ahd-detection-v120",
+    title: "Automatic Hilal Detection (AHD ALPHA)",
+    category: "Deteksi Kandidat",
+    src1600: "/images/product/03-ahd-detection.webp",
+    src800: "/images/product/03-ahd-detection.webp",
+    alt: "Overlay bounding box Automatic Hilal Detection (AHD ALPHA) pada citra demonstrasi sabit di HILALONE v1.2.0.",
     caption:
-      "Sequence 8 frame TIFF sintetis dimuat ke viewer beserta ringkasan kompatibilitas, dimensi (960×720 px), dan tipe sensor (Mono | float32 | 32-bit).",
+      "Overlay deteksi kandidat AHD (YOLO11n) dengan skor confidence dan kontrol preset di toolbar atas (data demonstrasi sintetis).",
     isSyntheticSample: true,
   },
   {
-    id: "histogram-window",
+    id: "histogram-window-v120",
     title: "Histogram Window & Statistics",
-    category: "Analisis Citra",
-    src1600: "/screenshots/histogram-window-1600.webp",
-    src800: "/screenshots/histogram-window-800.webp",
-    alt: "Jendela Histogram HILALONE menampilkan grafik distribusi intensitas dan panel statistik citra lengkap.",
+    category: "Inspeksi Citra",
+    src1600: "/images/product/04-histogram-curves.webp",
+    src800: "/images/product/04-histogram-curves.webp",
+    alt: "Jendela Histogram HILALONE v1.2.0 menampilkan kurva distribusi intensitas RGB + Rata-rata dan panel statistik citra.",
     caption:
-      "Jendela Histogram interaktif (skala Linear/Logarithmic, pengaturan Bins & gaya kurva, panel Statistik Citra, serta ekspor grafik PNG dan data CSV) menggunakan data uji sintetis.",
+      "Jendela Histogram interaktif (skala Linear/Logarithmic, Bins, kanal RGB + Rata-rata, statistik lengkap, dan ekspor PNG/CSV ke folder sumber).",
     isSyntheticSample: true,
   },
   {
-    id: "console-log-dark",
-    title: "Console / Processing Log Panel",
-    category: "Transparansi Proses",
-    src1600: "/screenshots/console-log-dark-1600.webp",
-    src800: "/screenshots/console-log-dark-800.webp",
-    alt: "Panel Console Processing Log HILALONE yang mencatat setiap tahap input, stacking, background extraction, enhancement, dan stretch.",
+    id: "metadata-inspector-v120",
+    title: "Metadata Inspector (5 Kategori)",
+    category: "Inspeksi Metadata",
+    src1600: "/images/product/05-metadata-inspector.webp",
+    src800: "/images/product/05-metadata-inspector.webp",
+    alt: "Dialog Metadata Inspector HILALONE v1.2.0 dengan pencarian real-time dan 5 kategori metadata.",
     caption:
-      "Panel Console / Processing Log mencatat waktu eksekusi, modul, metode tiap tahap pipeline, dan menyediakan tombol ekspor log ke TXT/CSV/JSON.",
+      "Metadata Inspector ringkas 5 kategori dengan pencarian cepat, salin clipboard, dan penyuntingan catatan dalam sesi tanpa mengubah berkas sumber.",
     isSyntheticSample: true,
   },
   {
-    id: "processing-result-night",
-    title: "Night Vision Red Mode (Processing Result)",
-    category: "Tema Astronomi",
-    src1600: "/screenshots/processing-result-night-1600.webp",
-    src800: "/screenshots/processing-result-night-800.webp",
-    alt: "Antarmuka HILALONE dalam tema Night Vision Red menampilkan hasil pemrosesan data sintetis.",
+    id: "quant-phase1-v120",
+    title: "Quantitative Phase 1 — Photometry",
+    category: "Quantitative Analysis",
+    src1600: "/images/product/06-quantitative-photometry.webp",
+    src800: "/images/product/06-quantitative-photometry.webp",
+    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 Phase 1 Photometry menampilkan metrik sinyal, latar, SNR, dan CNR.",
     caption:
-      "Tema Night Vision Red menjaga adaptasi gelap pengamat dengan palet merah rendah silau serta ikon dan logo khusus mode malam (menggunakan citra uji sintetis).",
+      "Phase 1 Photometric Analysis: pengukuran sinyal bersih, latar langit, SNR, CNR, serta kontras lokal pada ROI aktif (data demonstrasi sintetis).",
     isSyntheticSample: true,
   },
   {
-    id: "main-empty-night",
-    title: "Night Vision Red Mode (Initial State)",
-    category: "Tema Astronomi",
-    src1600: "/screenshots/main-empty-night-1600.webp",
-    src800: "/screenshots/main-empty-night-800.webp",
-    alt: "Tampilan awal HILALONE v1.1.1 dalam mode Night Vision Red dengan varian logo dan ikon merah baru.",
+    id: "quant-phase2-v120",
+    title: "Quantitative Phase 2 — Morphometry",
+    category: "Quantitative Analysis",
+    src1600: "/images/product/07-quantitative-morphometry.webp",
+    src800: "/images/product/07-quantitative-morphometry.webp",
+    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 Phase 2 Morphometry menampilkan mask segmentasi, centerline, dan profil ketebalan.",
     caption:
-      "Kondisi awal aplikasi pada tema Night Vision Red sebelum citra dibuka, menampilkan varian logo dan ikon resmi baru bertema merah observasi malam.",
-    isSyntheticSample: false,
+      "Phase 2 Morphometry: segmentasi sabit, ekstraksi centerline, panjang busur, dan profil ketebalan (data demonstrasi sintetis).",
+    isSyntheticSample: true,
+  },
+  {
+    id: "quant-phase3-v120",
+    title: "Quantitative Phase 3 — Geometry",
+    category: "Quantitative Analysis",
+    src1600: "/images/product/08-quantitative-geometry.webp",
+    src800: "/images/product/08-quantitative-geometry.webp",
+    alt: "Workspace Quantitative Hilal Analysis HILALONE v1.2.0 Phase 3 Geometry menampilkan circle fitting, chord, sagitta, dan profil kelengkungan.",
+    caption:
+      "Phase 3 Geometrical & Curvature Analysis: circle/ellipse fitting, sudut busur, radius kelengkungan, chord, sagitta, serta ekspor SVG/PNG.",
+    isSyntheticSample: true,
   },
 ];
 
@@ -460,7 +499,7 @@ export const WORKFLOW_STEPS: readonly WorkflowStep[] = [
     modeTag: "Multi-Frame / Video / SER",
     summary: "Menggabungkan frame terpilih tanpa transformasi geometris atau warping (dilewati pada Single Image).",
     technicalDetail:
-      "Menjalankan Arithmetic Mean (Basic), Iterative Sigma-Clipped Mean Median & MAD (Medium), atau Quality-Weighted Robust Stacking (High) secara bertahap per-strip hemat memori.",
+      "Menjalankan Arithmetic Mean Stacking (workflow BASIC) secara bertahap per-strip hemat memori tanpa transformasi geometris atau warping.",
     outputs: "stacked_data (float32) + metrik kualitas frame",
   },
   {
@@ -553,48 +592,45 @@ export const NON_INVENTION_RULES = [
 export const ROADMAP_STAGES: readonly RoadmapStage[] = [
   {
     id: "mvp-1",
-    stage: "MVP 1.0",
+    stage: "v1.0 – v1.1.3",
     title: "Automated Astronomical Image Processing",
+    statusLabel: "Selesai",
+    statusKind: "active",
+    summary:
+      "Fondasi pembacaan multi-format ilmiah, validasi kompatibilitas, kalibrasi flat opsional, stacking tanpa alignment, ekstraksi latar, enhancement/stretch terpisah, laporan Schema v2.0, dan desktop auto-updater.",
+    items: [
+      { label: "Reader FITS, TIFF, Video (MP4/MOV/AVI), SER, PNG/JPEG & Pipeline BASIC", badge: "Teruji" },
+      { label: "RAW Kamera Reader (LibRaw / rawpy)", badge: "Parsial (uji sintetis)" },
+      { label: "PyInstaller ONE-DIR & Desktop Auto-Updater (SHA-256)", badge: "Teruji" },
+    ],
+  },
+  {
+    id: "v1-2-0",
+    stage: "v1.2.0 (Saat Ini)",
+    title: "Quantitative Hilal Analysis, AHD ALPHA & Unified Storage",
     statusLabel: `Aktif · Rilis v${siteConfig.version}`,
     statusKind: "active",
     summary:
-      "Fokus pada pembacaan multi-format ilmiah, validasi kompatibilitas, kalibrasi flat opsional, stacking tanpa alignment, ekstraksi latar, enhancement/stretch terpisah, dan desktop updater.",
+      "Integrasi penuh workspace Quantitative Hilal Analysis (Phase 1–3), deteksi kandidat AHD ALPHA berbasis YOLO11n, penyimpanan terpusat berbasis folder sumber, dan optimasi startup cepat.",
     items: [
-      { label: "Reader FITS, TIFF, Video (MP4/MOV/AVI), SER, PNG/JPEG & Pipeline", badge: "Teruji" },
-      { label: "RAW Kamera Reader (LibRaw / rawpy)", badge: "Parsial (belum uji RAW kamera asli)" },
-      { label: `PyInstaller ONE-DIR & Desktop Auto-Updater (v${siteConfig.version})`, badge: "278 Passed" },
+      { label: "Quantitative Phase 1–3 (Photometry, Morphometry, Geometry)", badge: "Teruji Sintetis" },
+      { label: "Automatic Hilal Detection (AHD — YOLO11n Exp 3, CPU-ready)", badge: "ALPHA" },
+      { label: "Source-Based Unified Output Directory & Automatic Session Log", badge: "Teruji" },
       { label: `Installer Windows (${siteConfig.installerFilename})`, badge: `Tersedia (v${siteConfig.version})` },
     ],
   },
   {
-    id: "mvp-2",
-    stage: "MVP 2.0",
-    title: "Scientific Image Analysis & Measurement",
+    id: "next-planned",
+    stage: "Berikutnya",
+    title: "Field Validation & Export Expansion",
     statusLabel: "Planned (Direncanakan)",
     statusKind: "planned",
     summary:
-      "Rencana pengembangan fitur pengukuran ilmiah pada citra terkalibrasi tanpa mengubah integritas data dasar dari MVP 1.0.",
+      "Validasi lapangan lintas dataset observasi hilal nyata, perluasan ekspor langsung, dan dukungan kalibrasi lanjutan.",
     items: [
-      { label: "Pengukuran SNR (Signal-to-Noise Ratio) & kontras lokal terukur", badge: "Planned" },
-      { label: "Profil intensitas garis / ROI & alat ukur fotometri dasar", badge: "Planned" },
-      { label: "Evaluasi kualitas citra observasi lebih mendalam", badge: "Planned" },
-    ],
-  },
-  {
-    id: "mvp-3",
-    stage: "MVP 3.0",
-    title: "Automatic Hilal Detection & Advanced Research",
-    statusLabel: "Planned (Direncanakan)",
-    statusKind: "planned",
-    summary:
-      "Rencana jangka lanjut untuk riset bantuan identifikasi kandidat sabit dan dukungan penelitian visibilitas berbasis data terkalibrasi.",
-    items: [
-      { label: "Bantuan deteksi kandidat sabit hilal berbasis riset", badge: "Planned" },
-      { label: "Fitur riset lanjutan & integrasi alur pengamatan terstandar", badge: "Planned" },
-      {
-        label: `Catatan: Belum tersedia di v${siteConfig.version} — tidak mengklaim penentuan visibilitas otomatis`,
-        badge: "Penting",
-      },
+      { label: "Validasi ilmiah lapangan AHD & Quantitative Phase 1–3 pada dataset observasi nyata", badge: "Planned" },
+      { label: "Ekspor langsung file kurva (Curves) & CSV/JSON di Metadata Inspector", badge: "Planned" },
+      { label: "Kalibrasi Dark/Bias opsional & uji kamera RAW lapangan beragam model", badge: "Planned" },
     ],
   },
 ];
@@ -603,20 +639,26 @@ export const TECH_SPECS: readonly TechSpecRow[] = [
   {
     category: "Platform & OS",
     parameter: "Windows Desktop (64-bit)",
-    detail: "Teruji pada Windows 10 dan Windows 11 (64-bit).",
+    detail: "Teruji pada Windows 10 dan Windows 11 (64-bit) dengan installer per-user Inno Setup 7.",
     verificationTag: "Win10 & Win11 Teruji",
   },
   {
     category: "Arsitektur Runtime",
     parameter: "Python 3.10.11 (64-bit) + PySide6 6.12.0",
-    detail: "Arsitektur modular (core, input_manager, processing, output_manager, gui) dengan pemrosesan berat di worker thread dan pengemasan PyInstaller ONE-DIR.",
+    detail: "Arsitektur modular (core, storage, input_manager, processing, ahd, quantitative, output_manager, gui) dengan worker thread dan PyInstaller ONE-DIR.",
     verificationTag: "Terverifikasi",
   },
   {
-    category: "Pustaka Ilmiah Inti",
-    parameter: "NumPy · Astropy · tifffile · rawpy · PyAV",
-    detail: "NumPy 2.2.6, Astropy 6.1.7, tifffile 2025.5.10, rawpy 0.27.1 (LibRaw 0.22.1), dan PyAV 17.1.0 (FFmpeg terbundel).",
+    category: "Pustaka Ilmiah & AI",
+    parameter: "NumPy · SciPy · scikit-image · Astropy · PyTorch CPU · Ultralytics",
+    detail: "NumPy 2.2.6, SciPy 1.15.3, scikit-image 0.25.2, Astropy 6.1.7, OpenCV, tifffile, rawpy, PyAV (FFmpeg), PyTorch 2.14.1+cpu, Ultralytics 8.4.222.",
     verificationTag: "Terkunci di Build",
+  },
+  {
+    category: "Kebutuhan Hardware",
+    parameter: "CPU 64-bit (Tanpa Wajib GPU NVIDIA)",
+    detail: "Seluruh pemrosesan citra, Quantitative Phase 1–3, dan AHD YOLO11n berjalan penuh di CPU tanpa memerlukan kartu grafis NVIDIA.",
+    verificationTag: "CPU-Ready",
   },
   {
     category: "Format Input Didukung",
@@ -626,20 +668,14 @@ export const TECH_SPECS: readonly TechSpecRow[] = [
   },
   {
     category: "Format Output",
-    parameter: "Linear Master vs Visual Display",
-    detail: "Linear ilmiah: FITS & TIFF (float32 + riwayat proses). Visual/pratinjau: PNG 8-bit & Quick Snapshot PNG. Laporan/log: JSON, CSV, TXT.",
+    parameter: "Linear Master, Visual, & Laporan Kuantitatif",
+    detail: "Linear ilmiah: FITS & TIFF float32. Visual: PNG & SVG (geometri Phase 3). Data/log: CSV, JSON (Schema v2.0), JSONL, LOG, TXT.",
     verificationTag: "Teruji",
   },
   {
     category: "Penanganan Berkas",
-    parameter: "Read-Only Source & Anti-Overwrite",
-    detail: "Sumber tidak pernah dimodifikasi, dipindah, atau ditimpa; log runtime & preferensi pengguna ditulis ke %LOCALAPPDATA%\\HILALONE.",
-    verificationTag: "Teruji",
-  },
-  {
-    category: "Presisi & Kanal",
-    parameter: "float32 Internal · Mono & RGB Terjaga",
-    detail: "Tidak ada kuantisasi ke 8-bit sebelum ekspor visual; citra mono tetap mono dan RGB tetap RGB melalui pemrosesan luminance-aware.",
+    parameter: "Source-Based Output Storage & Read-Only Source",
+    detail: "Berkas sumber tidak pernah dimodifikasi; seluruh hasil ekspor dan session log otomatis diarahkan ke folder tempat berkas sumber dibuka (dengan anti-collision & penulisan atomik).",
     verificationTag: "Teruji",
   },
 ];
@@ -649,60 +685,42 @@ export const FAQ_ITEMS: readonly FaqItem[] = [
     id: "what-is-hilalone",
     question: "Apa itu HILALONE?",
     answer:
-      "HILALONE (Automated Hilal Image Processing) adalah perangkat lunak desktop Windows untuk membaca, memvalidasi, menumpuk (stacking), mengoreksi latar langit, dan menampilkan citra astronomi—khususnya pengamatan hilal—secara transparan dan deterministik.",
-  },
-  {
-    id: "target-users",
-    question: "Untuk siapa aplikasi ini dikembangkan?",
-    answer:
-      "HILALONE ditujukan bagi pengamat hilal (tim rukyat), peneliti, dosen, mahasiswa astronomi/ilmu falak, serta pegiat astrofotografi yang membutuhkan alur pengolahan citra sederhana namun tetap jujur secara ilmiah.",
+      "HILALONE (Automated Hilal Image Processing) adalah perangkat lunak desktop Windows untuk membaca, mengolah (workflow BASIC), mendeteksi kandidat (AHD ALPHA), dan menganalisis citra hilal secara kuantitatif (Phase 1–3) dengan prinsip ilmiah yang transparan.",
   },
   {
     id: "supported-formats",
-    question: "Format file apa yang didukung?",
+    question: "Format gambar dan video apa saja yang didukung?",
     answer:
-      "Mendukung berkas gambar tunggal maupun sequence berupa FITS (.fit/.fits/.fts), TIFF (.tif/.tiff), PNG, JPEG, BMP, serta format kamera RAW (.cr2, .cr3, .nef, .arw, .dng, dan lainnya via LibRaw). Untuk video mendukung MP4, MOV, AVI, dan format video astronomi SER (.ser).",
+      "Mendukung citra tunggal maupun sequence berupa FITS (.fit/.fits/.fts termasuk Multi-HDU), TIFF (.tif/.tiff termasuk Multi-Page), PNG, JPEG, BMP, kamera RAW (.cr2, .cr3, .nef, .arw, .dng, dan lainnya via LibRaw), video MP4/MOV/AVI, serta video astronomi SER (.ser).",
   },
   {
-    id: "what-is-stacking",
-    question: "Apa kegunaan Image Stacking?",
+    id: "gpu-requirement",
+    question: "Apakah HILALONE memerlukan GPU NVIDIA?",
     answer:
-      "Image Stacking menggabungkan banyak frame pengamatan yang kompatibel (ukuran dan kanal sama) untuk menurunkan derau acak latar langit sehingga sinyal sabit yang redup lebih bersih. Pada MVP 1.0, stacking dijalankan tanpa alignment atau warping geometris paksa.",
+      "Tidak. Seluruh alur pemrosesan citra, Quantitative Hilal Analysis Phase 1–3, maupun deteksi kandidat AHD (YOLO11n) berjalan langsung di CPU (PyTorch CPU-only) pada Windows 10/11 64-bit.",
   },
   {
-    id: "what-is-flat",
-    question: "Apa kegunaan Flat Calibration?",
+    id: "how-ahd-works",
+    question: "Bagaimana cara kerja Automatic Hilal Detection (AHD)?",
     answer:
-      "Flat Calibration bersifat opsional untuk mengoreksi ketidakseragaman pencahayaan optik (vignetting) dan bayangan debu pada sensor menggunakan Master Flat tunggal maupun sequence frame flat ternormalisasi.",
+      "AHD (status ALPHA) memuat model YOLO11n secara lazy hanya saat diaktifkan, mendukung Standard Scan (1 pass) dan Deep Scan (Multi-View TTA) dengan preset confidence threshold. Skor confidence adalah prediksi model AI, bukan penentu visibilitas astronomis—verifikasi manusia tetap wajib.",
   },
   {
-    id: "fits-support",
-    question: "Apakah HILALONE mendukung FITS?",
+    id: "what-is-quantitative",
+    question: "Apa itu Quantitative Hilal Analysis (Phase 1–3)?",
     answer:
-      "Ya. HILALONE membaca berkas FITS (termasuk pemilihan Multi-HDU dan pemeriksaan header FITS) maupun menulis hasil master ilmiah linear dalam format FITS float32 lengkap dengan catatan riwayat proses di header.",
+      "Workspace pengukuran ilmiah terpisah yang menyediakan Phase 1 Photometry (SNR, CNR, kontras lokal), Phase 2 Morphometry (segmentasi, centerline, luas, profil ketebalan), dan Phase 3 Geometry (circle/ellipse fitting, arc angle, radius kelengkungan, chord, sagitta) beserta ekspor CSV/JSON/PNG/SVG.",
   },
   {
-    id: "linear-vs-display",
-    question: "Apa perbedaan Scientific Master (Linear) dan Display Preview?",
+    id: "where-outputs-saved",
+    question: "Di mana hasil penyimpanan dan log disimpan?",
     answer:
-      "Scientific Master (linear_result) menyimpan nilai piksel float32 sebelum enhancement CLAHE maupun peregangan histogram (MTF/Asinh/GHS) sehingga aman untuk penyimpanan data ilmiah. Display Preview hanyalah representasi visual untuk memudahkan pengamatan layar dan ekspor PNG.",
+      "Melalui Source-Based Unified Output Directory System, seluruh dialog Save/Export (Snapshot, Histogram, Hasil Pemrosesan, Quantitative Phase 1–3, Console Log) dan session log otomatis diarahkan langsung ke folder tempat berkas citra atau video sumber Anda dibuka.",
   },
   {
-    id: "auto-visibility",
-    question: "Apakah HILALONE menentukan visibilitas hilal secara otomatis?",
+    id: "how-check-updates",
+    question: "Bagaimana cara memeriksa pembaruan aplikasi?",
     answer:
-      "Belum. Pada versi MVP 1.0 ini HILALONE berfokus murni pada pengolahan citra astronomi yang jujur. Fitur analisis pengukuran (MVP 2.0) dan bantuan deteksi hilal (MVP 3.0) masih berada dalam tahap rencana pengembangan dan belum tersedia.",
-  },
-  {
-    id: "how-to-download",
-    question: "Bagaimana mengunduh aplikasi?",
-    answer:
-      `Anda dapat mengunduh paket installer resmi Windows (${siteConfig.installerFilename}) secara langsung melalui tombol Unduh di bagian Distribusi Aplikasi pada halaman ini atau melalui halaman GitHub Releases resmi beserta verifikasi checksum SHA-256.`,
-  },
-  {
-    id: "report-bugs",
-    question: "Bagaimana melaporkan bug atau memberi masukan?",
-    answer:
-      "Anda dapat membuka isu (Issue) pada repositori GitHub resmi HILALONE dengan menyertakan deskripsi langkah kejadian serta ekspor log dari panel Console Log atau berkas di %LOCALAPPDATA%\\HILALONE\\logs\\ jika terjadi kendala.",
+      "Anda dapat membuka menu Help → Check for Updates atau menekan tombol Check for Updates di dialog About HILALONE. Aplikasi juga memeriksa rilis stabil terbaru GitHub Releases secara asinkron di latar belakang dengan verifikasi checksum SHA-256.",
   },
 ];

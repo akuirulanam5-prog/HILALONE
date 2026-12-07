@@ -1,11 +1,9 @@
-"""Filter tampilan, tingkat verbosity, dan pencarian untuk HILALONE Scientific Processing Log.
+"""Filter tampilan, tingkat verbosity, dan pencarian untuk HILALONE Scientific Processing Log V2.
 
-Memenuhi Bagian XXII dan XXIV:
-  - Filter hanya mengatur tampilan GUI dan ekspor tampilan (Export Visible Log),
-    TIDAK PERNAH menghapus catatan log permanen.
-  - Mendukung filter kategori: All, Info, Success, Progress, Warning, Error, Critical, Debug.
-  - Mendukung tingkat verbosity: NORMAL (default), VERBOSE, DEBUG.
-  - Mendukung pencarian berdasarkan kata kunci, nama berkas, modul, Run ID, dan kode error.
+Mendukung filter kategori domain (Bagian F):
+  - All, Image, Processing, Calibration, Stacking, AHD, Save/Export, System, Warning/Error
+Serta mempertahankan kompatibilitas filter severity:
+  - Info, Success, Progress, Warning, Error, Critical, Debug
 """
 
 from __future__ import annotations
@@ -22,9 +20,19 @@ from hilalone.core.logging.log_event import (
 
 
 class ConsoleFilterCategory(str, Enum):
-    """Pilihan filter level/kategori pada toolbar Console GUI."""
+    """Pilihan filter kategori & severity pada toolbar Console GUI."""
 
     ALL = "ALL"
+    # Kategori domain utama (Bagian F)
+    IMAGE = "IMAGE"
+    PROCESSING = "PROCESSING"
+    CALIBRATION = "CALIBRATION"
+    STACKING = "STACKING"
+    AHD = "AHD"
+    EXPORT = "EXPORT"
+    SYSTEM = "SYSTEM"
+    WARNING_ERROR = "WARNING_ERROR"
+    # Filter severity (kompatibilitas & penyaringan cepat)
     INFO = "INFO"
     SUCCESS = "SUCCESS"
     PROGRESS = "PROGRESS"
@@ -38,6 +46,16 @@ _VERBOSITY_RANK: dict[LogVerbosity, int] = {
     LogVerbosity.NORMAL: 1,
     LogVerbosity.VERBOSE: 2,
     LogVerbosity.DEBUG: 3,
+}
+
+_DOMAIN_FILTER_TO_CATEGORY: dict[ConsoleFilterCategory, str] = {
+    ConsoleFilterCategory.IMAGE: "IMAGE",
+    ConsoleFilterCategory.PROCESSING: "PROCESSING",
+    ConsoleFilterCategory.CALIBRATION: "CALIBRATION",
+    ConsoleFilterCategory.STACKING: "STACKING",
+    ConsoleFilterCategory.AHD: "AHD",
+    ConsoleFilterCategory.EXPORT: "EXPORT",
+    ConsoleFilterCategory.SYSTEM: "SYSTEM",
 }
 
 
@@ -55,10 +73,9 @@ class LogFilterCriteria:
     def _passes_verbosity(self, event: LogEvent) -> bool:
         """Memeriksa apakah event lolos tingkat verbosity.
 
-        - WARNING, ERROR, dan CRITICAL selalu tampil pada seluruh mode (Bagian 3.D).
-        - Jika preserve_historical_verbosity=True, pesan yang memang dihasilkan saat
-          mode VERBOSE/DEBUG sedang aktif tetap dipertahankan (tidak dihapus retroaktif
-          ketika pengguna kembali ke mode NORMAL, sesuai Bagian 3.E).
+        - WARNING, ERROR, dan CRITICAL selalu tampil pada seluruh mode.
+        - Event DEBUG hanya tampil pada mode DEBUG.
+        - Event VERBOSE tampil pada mode VERBOSE dan DEBUG.
         """
         if event.level in (LogLevel.WARNING, LogLevel.ERROR, LogLevel.CRITICAL):
             return True
@@ -83,12 +100,21 @@ class LogFilterCriteria:
         # 2. Filter Modul jika ditentukan secara spesifik
         if self.module_filter:
             q_mod = self.module_filter.strip().upper()
-            if q_mod and event.module.upper() != q_mod:
+            if q_mod and event.module.upper() != q_mod and event.effective_category.upper() != q_mod:
                 return False
 
-        # 3. Filter Kategori Level vs Verbosity
+        # 3. Filter Kategori Domain / Severity vs Verbosity
         if self.category == ConsoleFilterCategory.ALL:
             if not self._passes_verbosity(event):
+                return False
+        elif self.category in _DOMAIN_FILTER_TO_CATEGORY:
+            target_cat = _DOMAIN_FILTER_TO_CATEGORY[self.category]
+            if event.effective_category.upper() != target_cat:
+                return False
+            if not self._passes_verbosity(event):
+                return False
+        elif self.category == ConsoleFilterCategory.WARNING_ERROR:
+            if event.level not in (LogLevel.WARNING, LogLevel.ERROR, LogLevel.CRITICAL):
                 return False
         elif self.category == ConsoleFilterCategory.INFO:
             if event.level not in (LogLevel.INFO, LogLevel.SKIPPED, LogLevel.CANCELLED, LogLevel.SECTION):
@@ -98,8 +124,12 @@ class LogFilterCriteria:
         elif self.category == ConsoleFilterCategory.SUCCESS:
             if event.level != LogLevel.SUCCESS:
                 return False
+            if not self._passes_verbosity(event):
+                return False
         elif self.category == ConsoleFilterCategory.PROGRESS:
             if event.level != LogLevel.PROGRESS:
+                return False
+            if not self._passes_verbosity(event):
                 return False
         elif self.category == ConsoleFilterCategory.WARNING:
             if event.level != LogLevel.WARNING:
@@ -114,13 +144,15 @@ class LogFilterCriteria:
             if event.level != LogLevel.DEBUG:
                 return False
 
-        # 4. Pencarian kata kunci (kata kunci, nama berkas, modul, Run ID, error code, detail)
+        # 4. Pencarian kata kunci (file, fitur, model, confidence, event, error, modul, detail)
         query = self.search_query.strip().lower()
         if query:
             haystack_parts = [
                 event.message.lower(),
                 event.module.lower(),
+                event.effective_category.lower(),
                 event.level.value.lower(),
+                event.event_type.value.lower(),
                 event.run_id.lower(),
                 event.session_id.lower(),
                 event.action.lower(),
@@ -128,6 +160,10 @@ class LogFilterCriteria:
             ]
             if event.raw_block:
                 haystack_parts.append(event.raw_block.lower())
+            if event.verbose_lines:
+                haystack_parts.extend(v.lower() for v in event.verbose_lines)
+            if event.debug_lines:
+                haystack_parts.extend(d.lower() for d in event.debug_lines)
             if event.details:
                 for k, v in event.details.items():
                     if v is not None:

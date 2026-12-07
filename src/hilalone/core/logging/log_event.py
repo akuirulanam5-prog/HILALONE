@@ -72,6 +72,9 @@ class LogModule(str, Enum):
     HISTOGRAM = "HISTOGRAM"
     CURVE = "CURVE"
     DISPLAY = "DISPLAY"
+    AHD = "AHD"
+    MEASUREMENT = "MEASUREMENT"
+    GEOMETRY = "GEOMETRY"
     OUTPUT = "OUTPUT"
     EXPORT = "EXPORT"
     VIEWER = "VIEWER"
@@ -117,6 +120,15 @@ _MODULE_ALIAS_MAP: dict[str, str] = {
     "PREVIEW": LogModule.DISPLAY.value,
     "THEME": LogModule.DISPLAY.value,
     "TOOLS": LogModule.DISPLAY.value,
+    "AHD": LogModule.AHD.value,
+    "YOLO": LogModule.AHD.value,
+    "DETECTION": LogModule.AHD.value,
+    "MEASUREMENT": LogModule.MEASUREMENT.value,
+    "QUANTITATIVE": LogModule.MEASUREMENT.value,
+    "PHOTOMETRY": LogModule.MEASUREMENT.value,
+    "MORPHOMETRY": LogModule.MEASUREMENT.value,
+    "GEOMETRY": LogModule.GEOMETRY.value,
+    "CURVATURE": LogModule.GEOMETRY.value,
     "OUTPUT": LogModule.OUTPUT.value,
     "SNAPSHOT": LogModule.OUTPUT.value,
     "EXPORT": LogModule.EXPORT.value,
@@ -134,6 +146,41 @@ def normalize_module_name(module: str | LogModule) -> str:
     if not cleaned:
         return LogModule.SYSTEM.value
     return _MODULE_ALIAS_MAP.get(cleaned, cleaned)
+
+
+_MODULE_TO_CATEGORY_MAP: dict[str, str] = {
+    LogModule.INPUT.value: "IMAGE",
+    "IMAGE": "IMAGE",
+    LogModule.SEQUENCE.value: "IMAGE",
+    LogModule.VIEWER.value: "IMAGE",
+    LogModule.DISPLAY.value: "IMAGE",
+    LogModule.SESSION.value: "PROCESSING",
+    "PROCESSING": "PROCESSING",
+    LogModule.VALIDATION.value: "PROCESSING",
+    LogModule.BACKGROUND.value: "PROCESSING",
+    LogModule.ENHANCEMENT.value: "PROCESSING",
+    LogModule.HISTOGRAM.value: "PROCESSING",
+    LogModule.CURVE.value: "PROCESSING",
+    LogModule.CALIBRATION.value: "CALIBRATION",
+    LogModule.FLAT.value: "CALIBRATION",
+    LogModule.STACKING.value: "STACKING",
+    LogModule.AHD.value: "AHD",
+    LogModule.MEASUREMENT.value: "PROCESSING",
+    LogModule.GEOMETRY.value: "PROCESSING",
+    LogModule.OUTPUT.value: "EXPORT",
+    LogModule.EXPORT.value: "EXPORT",
+    LogModule.SYSTEM.value: "SYSTEM",
+    LogModule.LOGGING.value: "SYSTEM",
+    LogModule.UPDATE.value: "SYSTEM",
+    LogModule.HELP.value: "SYSTEM",
+    LogModule.ERROR.value: "SYSTEM",
+}
+
+
+def map_module_to_category(module: str | LogModule) -> str:
+    """Memetakan modul internal HILALONE ke 7 kategori log standar (IMAGE/PROCESSING/CALIBRATION/STACKING/AHD/EXPORT/SYSTEM)."""
+    norm = normalize_module_name(module)
+    return _MODULE_TO_CATEGORY_MAP.get(norm, "SYSTEM")
 
 
 # ============================================================================
@@ -287,6 +334,17 @@ class LogEvent:
     min_verbosity: LogVerbosity = LogVerbosity.NORMAL
     emitted_under_verbosity: LogVerbosity = LogVerbosity.NORMAL
     raw_block: str | None = None
+    category: str = ""
+    verbose_lines: tuple[str, ...] = ()
+    debug_lines: tuple[str, ...] = ()
+    caller_info: str = ""
+    thread_id: int = 0
+    thread_name: str = ""
+
+    @property
+    def effective_category(self) -> str:
+        """Kategori log terstandar (IMAGE/PROCESSING/CALIBRATION/STACKING/AHD/EXPORT/SYSTEM)."""
+        return self.category or map_module_to_category(self.module)
 
     @property
     def detail(self) -> str:
@@ -338,17 +396,28 @@ class LogEvent:
         for k, v in self.details.items():
             if v is not None:
                 clean_details[k] = v
-        return {
+        payload: dict[str, Any] = {
             "timestamp": self.iso_timestamp,
             "session_id": self.session_id,
             "run_id": self.run_id,
             "sequence": self.sequence,
             "level": self.level.value,
             "event_type": self.event_type.value,
+            "category": self.effective_category,
             "module": self.module,
             "message": self.message,
             "details": clean_details,
         }
+        if self.verbose_lines:
+            payload["verbose_lines"] = list(self.verbose_lines)
+        if self.debug_lines:
+            payload["debug_lines"] = list(self.debug_lines)
+        if self.caller_info:
+            payload["caller"] = self.caller_info
+        if self.thread_id:
+            payload["thread_id"] = self.thread_id
+            payload["thread_name"] = self.thread_name
+        return payload
 
 
 # Alias untuk menjaga kompatibilitas mundur dengan kode yang mengimpor LogEntry

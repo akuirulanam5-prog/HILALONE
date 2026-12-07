@@ -26,6 +26,7 @@ from hilalone.core.logging.log_event import (
     format_duration,
     get_log_color,
     is_semibold_level,
+    map_module_to_category,
     normalize_module_name,
 )
 from hilalone.core.logging.log_filter import (
@@ -34,8 +35,10 @@ from hilalone.core.logging.log_filter import (
     filter_log_events,
 )
 from hilalone.core.logging.log_formatter import (
+    format_confidence_pct,
     format_console_line,
     format_html_line,
+    format_id_decimal,
     format_jsonl_line,
     format_persistent_line,
     sanitize_details,
@@ -59,6 +62,7 @@ from hilalone.core.logging.logger import (
     set_active_logger,
 )
 from hilalone.core.logging.scientific_reporters import (
+    log_ahd_inference_result,
     log_image_input_loaded,
     log_master_flat_prepared,
     log_output_saved,
@@ -107,11 +111,13 @@ __all__ = [
     "filter_log_events",
     "format_aligned_row",
     "format_aligned_summary",
+    "format_confidence_pct",
     "format_console_line",
     "format_details_kv",
     "format_duration",
     "format_duration_seconds",
     "format_html_line",
+    "format_id_decimal",
     "format_jsonl_line",
     "format_persistent_line",
     "format_timestamps",
@@ -124,11 +130,13 @@ __all__ = [
     "get_log_color",
     "get_logger",
     "is_semibold_level",
+    "log_ahd_inference_result",
     "log_image_input_loaded",
     "log_master_flat_prepared",
     "log_output_saved",
     "log_pipeline_execution_details",
     "log_sequence_validation_report",
+    "map_module_to_category",
     "normalize_module_name",
     "sanitize_details",
     "set_active_logger",

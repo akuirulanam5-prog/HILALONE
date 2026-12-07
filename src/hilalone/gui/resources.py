@@ -16,7 +16,6 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QIcon, QImage, QPainter, QPixmap
-import numpy as np
 
 logger = logging.getLogger(__name__)
 
@@ -213,23 +212,44 @@ def _normalize_logo_pixmap(pixmap: QPixmap) -> QPixmap:
     if pixmap.isNull():
         return pixmap
 
-    qimg = pixmap.toImage().convertToFormat(QImage.Format.Format_RGBA8888)
-    width = qimg.width()
-    height = qimg.height()
+    width = pixmap.width()
+    height = pixmap.height()
     if width <= 0 or height <= 0:
         return pixmap
 
-    bpl = qimg.bytesPerLine()
-    buf = qimg.constBits()
-    arr = np.frombuffer(buf, dtype=np.uint8).reshape((height, bpl))
-    alpha = arr[:, : width * 4].reshape((height, width, 4))[:, :, 3]
+    # Pindai bounding-box alpha pada versi perkecil (96x96) memakai Qt murni (tanpa import numpy saat startup)
+    probe_size = 96
+    probe_img = pixmap.scaled(
+        probe_size,
+        probe_size,
+        Qt.AspectRatioMode.IgnoreAspectRatio,
+        Qt.TransformationMode.FastTransformation,
+    ).toImage().convertToFormat(QImage.Format.Format_RGBA8888)
 
-    ys, xs = np.where(alpha > 10)
-    if ys.size == 0 or xs.size == 0:
+    pw, ph = probe_img.width(), probe_img.height()
+    min_x, min_y = pw, ph
+    max_x, max_y = -1, -1
+    bpl = probe_img.bytesPerLine()
+    raw = bytes(probe_img.constBits())
+    for y in range(ph):
+        row_off = y * bpl
+        for x in range(pw):
+            if raw[row_off + x * 4 + 3] > 10:
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if max_x < min_x or max_y < min_y:
         return pixmap
 
-    x0, x1 = int(xs.min()), int(xs.max())
-    y0, y1 = int(ys.min()), int(ys.max())
+    x0 = max(0, int(min_x * width / pw))
+    y0 = max(0, int(min_y * height / ph))
+    x1 = min(width - 1, int((max_x + 1) * width / pw))
+    y1 = min(height - 1, int((max_y + 1) * height / ph))
     content_w = x1 - x0 + 1
     content_h = y1 - y0 + 1
     content_max = max(content_w, content_h)

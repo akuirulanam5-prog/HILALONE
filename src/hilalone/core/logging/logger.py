@@ -50,6 +50,7 @@ from hilalone.core.logging.log_event import (
     LogModule,
     LogVerbosity,
     ProcessingRunSummary,
+    map_module_to_category,
     normalize_module_name,
 )
 from hilalone.core.logging.log_filter import (
@@ -60,8 +61,10 @@ from hilalone.core.logging.log_filter import (
 from hilalone.core.logging.log_formatter import (
     format_console_line,
     format_jsonl_line,
+    format_persistent_line,
     sanitize_details,
 )
+from hilalone.core.storage import get_source_directory_manager
 from hilalone.core.logging.log_handler import ProgressRateLimiter
 from hilalone.core.logging.log_session import (
     LogSessionManager,
@@ -213,6 +216,9 @@ class HilaloneLogger(QObject):
         with self._lock:
             src_dir = self._source_directory
 
+        storage_dir = get_source_directory_manager().get_source_directory()
+        if storage_dir is not None:
+            return storage_dir
         if src_dir is not None:
             return src_dir
 
@@ -286,6 +292,25 @@ class HilaloneLogger(QObject):
         self._session_manager.clear_active_run_context()
 
     # ------------------------------------------------------------------ Core Logging Methods
+    @staticmethod
+    def _capture_caller_info() -> str:
+        """Menangkap lokasi pemanggil ringan (``module.func:line``) untuk diagnostik DEBUG."""
+        try:
+            frame = sys._getframe(2)
+            depth = 0
+            while frame is not None and depth < 10:
+                fname = frame.f_code.co_filename.replace("\\", "/")
+                if "/core/logging/" not in fname:
+                    mod_name = Path(fname).stem
+                    func_name = frame.f_code.co_name
+                    line_no = int(frame.f_lineno)
+                    return f"{mod_name}.{func_name}:{line_no}"
+                frame = frame.f_back
+                depth += 1
+        except Exception:
+            pass
+        return ""
+
     def log(
         self,
         level: LogLevel | str,
@@ -299,6 +324,8 @@ class HilaloneLogger(QObject):
         min_verbosity: LogVerbosity = LogVerbosity.NORMAL,
         raw_block: str | None = None,
         write_to_python_logging: bool = False,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat satu peristiwa aktivitas secara thread-safe ke memori, berkas log, dan GUI."""
         if isinstance(level, str):
@@ -338,9 +365,16 @@ class HilaloneLogger(QObject):
 
         ui_ts, iso_ts = format_timestamps()
         norm_mod = normalize_module_name(module)
+        norm_cat = map_module_to_category(norm_mod)
         clean_msg = str(message_or_action).strip()
         clean_det_text = str(detail).strip() if detail else ""
         sanitized_dict = sanitize_details(details)
+        v_lines = tuple(str(x).strip() for x in (verbose_lines or ()) if str(x).strip())
+        d_lines = tuple(str(x).strip() for x in (debug_lines or ()) if str(x).strip())
+        cur_thread = threading.current_thread()
+        t_id = int(threading.get_ident())
+        t_name = str(cur_thread.name or "Thread")
+        caller = self._capture_caller_info()
 
         with self._lock:
             seq = self._session_manager.next_sequence()
@@ -362,12 +396,22 @@ class HilaloneLogger(QObject):
                 min_verbosity=min_verbosity,
                 emitted_under_verbosity=cur_verb,
                 raw_block=raw_block,
+                category=norm_cat,
+                verbose_lines=v_lines,
+                debug_lines=d_lines,
+                caller_info=caller,
+                thread_id=t_id,
+                thread_name=t_name,
             )
             self._entries.append(event)
             self._session_history.append(event)
 
             if self._file_handler is not None:
                 self._file_handler.write_event(event)
+            try:
+                get_source_directory_manager().session_log.append_line(format_persistent_line(event))
+            except Exception:
+                pass
 
         self.entry_logged.emit(event)
         return event
@@ -380,6 +424,7 @@ class HilaloneLogger(QObject):
         *,
         details: dict[str, Any] | None = None,
         run_id: str | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat pesan diagnostik teknis (DEBUG; tersembunyi pada mode NORMAL)."""
         return self.log(
@@ -390,6 +435,7 @@ class HilaloneLogger(QObject):
             details=details,
             run_id=run_id,
             min_verbosity=LogVerbosity.DEBUG,
+            debug_lines=debug_lines,
         )
 
     def verbose(
@@ -400,6 +446,8 @@ class HilaloneLogger(QObject):
         *,
         details: dict[str, Any] | None = None,
         run_id: str | None = None,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat pesan parameter/metadata tambahan untuk mode VERBOSE dan DEBUG."""
         return self.log(
@@ -410,6 +458,8 @@ class HilaloneLogger(QObject):
             details=details,
             run_id=run_id,
             min_verbosity=LogVerbosity.VERBOSE,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
         )
 
     def info(
@@ -420,6 +470,9 @@ class HilaloneLogger(QObject):
         *,
         details: dict[str, Any] | None = None,
         run_id: str | None = None,
+        min_verbosity: LogVerbosity = LogVerbosity.NORMAL,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat informasi aktivitas normal, status input, metadata, dan parameter."""
         return self.log(
@@ -429,6 +482,9 @@ class HilaloneLogger(QObject):
             detail,
             details=details,
             run_id=run_id,
+            min_verbosity=min_verbosity,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
         )
 
     def success(
@@ -439,6 +495,9 @@ class HilaloneLogger(QObject):
         *,
         details: dict[str, Any] | None = None,
         run_id: str | None = None,
+        min_verbosity: LogVerbosity = LogVerbosity.NORMAL,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat konfirmasi keberhasilan penyelesaian suatu tahapan."""
         return self.log(
@@ -449,6 +508,9 @@ class HilaloneLogger(QObject):
             details=details,
             event_type=LogEventType.SUCCESS,
             run_id=run_id,
+            min_verbosity=min_verbosity,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
         )
 
     def warning(
@@ -459,6 +521,8 @@ class HilaloneLogger(QObject):
         *,
         details: dict[str, Any] | None = None,
         run_id: str | None = None,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat anomali nonfatal yang perlu diketahui pengguna."""
         return self.log(
@@ -469,6 +533,8 @@ class HilaloneLogger(QObject):
             details=details,
             event_type=LogEventType.WARNING,
             run_id=run_id,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
         )
 
     def error(
@@ -483,19 +549,27 @@ class HilaloneLogger(QObject):
         error_code: str | None = None,
         suggested_action: str | None = None,
         run_id: str | None = None,
+        verbose_lines: Iterable[str] | None = None,
+        debug_lines: Iterable[str] | None = None,
     ) -> LogEvent:
         """Mencatat kegagalan operasi beserta informasi penyebab dan saran penanganan aman."""
         merged_details = dict(details or {})
+        v_list = [str(x).strip() for x in (verbose_lines or ()) if str(x).strip()]
+        d_list = [str(x).strip() for x in (debug_lines or ()) if str(x).strip()]
         if operation:
             merged_details.setdefault("operation", operation)
+            v_list.append(f"Tahap gagal: {operation}")
         if error_code:
             merged_details.setdefault("error_code", error_code)
+            v_list.append(f"Kode galat: {error_code}")
         if exc is not None:
             merged_details.setdefault("exception_type", type(exc).__name__)
             tb_str = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             merged_details["traceback"] = tb_str
+            d_list.append(f"Exception: {type(exc).__name__}: {exc}")
         if suggested_action:
             merged_details.setdefault("suggested_action", suggested_action)
+            v_list.append(f"Saran: {suggested_action}")
 
         return self.log(
             LogLevel.ERROR,
@@ -505,6 +579,8 @@ class HilaloneLogger(QObject):
             details=merged_details,
             event_type=LogEventType.ERROR,
             run_id=run_id,
+            verbose_lines=v_list,
+            debug_lines=d_list,
         )
 
     def critical(
@@ -710,21 +786,26 @@ class HilaloneLogger(QObject):
             LogModule.SYSTEM,
             f"{APP_NAME} v{__version__} initialized.",
             details={"version": __version__, "session_id": self.session_id},
+            verbose_lines=(
+                f"Sistem operasi: {os_name} ({platform.release()}) | Arsitektur: {arch}",
+                f"Runtime: Python {py_ver} | Qt {qt_ver} (PySide6 {PYSIDE_VERSION})",
+                f"Direktori log permanen: {self.log_dir}",
+            ),
         )
-        self.info(
+        self.verbose(
             LogModule.SYSTEM,
             f"Operating system: {os_name}.",
             details={"os_release": platform.release(), "os_build": os_ver},
         )
-        self.info(
+        self.verbose(
             LogModule.SYSTEM,
             f"Architecture: {arch}.",
         )
-        self.info(
+        self.verbose(
             LogModule.SYSTEM,
             f"Python runtime: {py_ver}.",
         )
-        self.info(
+        self.verbose(
             LogModule.SYSTEM,
             f"Qt framework initialized (Qt {qt_ver}, PySide6 {PYSIDE_VERSION}).",
         )
@@ -732,6 +813,7 @@ class HilaloneLogger(QObject):
             LogModule.SYSTEM,
             "Logging initialized.",
             details={"log_dir": str(self.log_dir)},
+            min_verbosity=LogVerbosity.VERBOSE,
         )
         self.success(
             LogModule.SYSTEM,
@@ -778,6 +860,12 @@ class HilaloneLogger(QObject):
         stamp = datetime.now().astimezone().strftime("%Y%m%d_%H%M%S")
         clean_ext = ext.lstrip(".")
         clean_kind = kind.strip() if kind else "Complete"
+        ctx = get_source_directory_manager().get_active_context()
+        if ctx.source_stem:
+            from hilalone.core.storage import sanitize_filename_component
+
+            stem = sanitize_filename_component(ctx.source_stem, fallback="HILALONE")
+            return f"{stem}_HILALONE_Log_{clean_kind}_{stamp}.{clean_ext}"
         return f"HILALONE_Log_{clean_kind}_{stamp}.{clean_ext}"
 
     def export_events(
@@ -786,6 +874,7 @@ class HilaloneLogger(QObject):
         events: Iterable[LogEvent],
         *,
         format_override: str | None = None,
+        verbosity: LogVerbosity | None = None,
     ) -> Path:
         """Mengekspor kumpulan ``LogEvent`` ke format ``.log``/``.txt``, ``.jsonl``, ``.csv``, atau ``.json``."""
         p = Path(path)
@@ -801,11 +890,12 @@ class HilaloneLogger(QObject):
         if ext == "csv":
             with open(p, "w", newline="", encoding="utf-8") as f:
                 writer = csv.writer(f)
-                writer.writerow(["Timestamp", "Level", "Module", "Action", "Detail", "RunID"])
+                writer.writerow(["Timestamp", "Level", "Category", "Module", "Action", "Detail", "RunID"])
                 for e in event_list:
                     writer.writerow([
                         e.timestamp,
                         e.level.value,
+                        e.effective_category,
                         e.module,
                         e.action or e.message,
                         e.detail,
@@ -822,19 +912,22 @@ class HilaloneLogger(QObject):
                     "sequence": e.sequence,
                     "level": e.level.value,
                     "event_type": e.event_type.value,
+                    "category": e.effective_category,
                     "module": e.module,
                     "action": e.action or e.message,
                     "message": e.message,
                     "detail": e.detail,
                     "details": e.details,
+                    "verbose_lines": list(e.verbose_lines),
+                    "debug_lines": list(e.debug_lines),
                 }
                 for e in event_list
             ]
             p.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
             return p
 
-        # Default: .log atau .txt
-        lines = [format_console_line(e) for e in event_list]
+        # Default: .log atau .txt — gunakan verbosity yang sesuai jika diberikan
+        lines = [format_console_line(e, verbosity=verbosity) for e in event_list]
         p.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
         return p
 
@@ -845,9 +938,14 @@ class HilaloneLogger(QObject):
         *,
         format_override: str | None = None,
     ) -> Path:
-        """Mengekspor hanya baris log yang sedang terlihat (sesuai filter dan pencarian aktif)."""
+        """Mengekspor hanya baris log yang sedang terlihat (sesuai filter, pencarian, dan detail level aktif)."""
         visible = self.filter_entries(criteria, respect_view_clear=True)
-        return self.export_events(path, visible, format_override=format_override)
+        return self.export_events(
+            path,
+            visible,
+            format_override=format_override,
+            verbosity=criteria.verbosity,
+        )
 
     def export_complete_log(
         self,
@@ -862,7 +960,12 @@ class HilaloneLogger(QObject):
         if run_id:
             q = run_id.strip().lower()
             all_events = [e for e in all_events if q in e.run_id.lower() or q in e.session_id.lower()]
-        return self.export_events(path, all_events, format_override=format_override)
+        return self.export_events(
+            path,
+            all_events,
+            format_override=format_override,
+            verbosity=LogVerbosity.DEBUG,
+        )
 
     # ------------------------------------------------------------------ Metode Kompatibilitas Lama
     def export_to_txt(self, path: Path | str) -> Path:

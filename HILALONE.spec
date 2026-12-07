@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 PROJECT_ROOT = Path(SPECPATH).resolve()
 SRC_DIR = PROJECT_ROOT / "src"
@@ -18,12 +18,33 @@ branding_files = [
     if p.is_file()
 ]
 
-# Data wajib untuk Astropy IERS agar tidak gagal saat startup terbundel
+# Ikon SVG vektor Quantitative Hilal Analysis (Lucide-style outline)
+svg_icon_files = [
+    (str(p), "hilalone/resources/icons")
+    for p in sorted((SRC_DIR / "hilalone" / "resources" / "icons").glob("*.svg"))
+    if p.is_file()
+]
+
+# Bobot & metadata model AHD ALPHA (Eksperimen 3 aktif + Eksperimen 2 & 1 cadangan rollback)
+ahd_model_files = []
+for rel_src, dest_dir in [
+    (Path("04_RESULTS/hilal_yolo11n_exp3/weights/best.pt"), "04_RESULTS/hilal_yolo11n_exp3/weights"),
+    (Path("04_RESULTS/hilal_yolo11n_exp3/model_metadata.json"), "04_RESULTS/hilal_yolo11n_exp3"),
+    (Path("04_RESULTS/hilal_yolo11n_exp2/weights/best.pt"), "04_RESULTS/hilal_yolo11n_exp2/weights"),
+    (Path("04_RESULTS/hilal_yolo11n_exp2/model_metadata.json"), "04_RESULTS/hilal_yolo11n_exp2"),
+    (Path("04_RESULTS/hilal_yolo11n_exp1/weights/best.pt"), "04_RESULTS/hilal_yolo11n_exp1/weights"),
+]:
+    abs_src = PROJECT_ROOT / rel_src
+    if abs_src.is_file():
+        ahd_model_files.append((str(abs_src), dest_dir))
+
+# Data wajib untuk Astropy IERS dan konfigurasi internal Ultralytics (YAML)
 astropy_iers_datas = collect_data_files("astropy_iers_data")
+ultralytics_datas = collect_data_files("ultralytics")
 
-datas = branding_files + astropy_iers_datas
+datas = branding_files + svg_icon_files + ahd_model_files + astropy_iers_datas + ultralytics_datas
 
-# Hidden imports spesifik yang terdeteksi dari audit pemanggilan dinamis
+# Hidden imports spesifik yang terdeteksi dari audit pemanggilan dinamis (termasuk AHD YOLO11n)
 hiddenimports = [
     "astropy_iers_data",
     "erfa",
@@ -34,22 +55,59 @@ hiddenimports = [
     "tifffile",
     "rawpy",
     "av",
+    "cv2",
+    "torch",
+    "torchvision",
+    "yaml",
+    "psutil",
+    "requests",
+    "matplotlib",
+    "matplotlib.backends.backend_agg",
+    "polars",
     "scipy.interpolate",
     "scipy.ndimage",
+    "scipy.optimize",
+    "scipy.signal",
     "skimage.exposure",
+    "skimage.filters",
+    "skimage.measure",
+    "skimage.morphology",
+    "hilalone.ahd",
+    "hilalone.ahd.models",
+    "hilalone.ahd.cache",
+    "hilalone.ahd.tta_fusion",
+    "hilalone.ahd.input_adapter",
+    "hilalone.ahd.detector",
+    "hilalone.gui.ahd_worker",
+    "hilalone.quantitative",
+    "hilalone.quantitative.data_source",
+    "hilalone.quantitative.roi",
+    "hilalone.quantitative.phase1",
+    "hilalone.quantitative.phase2",
+    "hilalone.quantitative.phase3",
+    "hilalone.gui.quantitative",
+    "hilalone.gui.components",
+    "hilalone.gui.components.icon_registry",
+    "hilalone.gui.theme",
+    "hilalone.gui.theme.main_processing_tokens",
     "hilalone.core",
+    "hilalone.core.storage",
+    "hilalone.core.storage.filename_generator",
+    "hilalone.core.storage.output_path_resolver",
+    "hilalone.core.storage.safe_file_writer",
+    "hilalone.core.storage.session_log_manager",
+    "hilalone.core.storage.source_directory_manager",
     "hilalone.core.logging",
     "hilalone.core.logging.aligned_summary",
     "hilalone.core.logging.workflow_timeline",
     "hilalone.updates",
-]
+] + collect_submodules("ultralytics")
 
 # Kecualikan paket dev & submodul PySide6 berat yang tidak digunakan HILALONE
 excludes = [
     "pytest",
     "_pytest",
     "astropy.visualization.wcsaxes",
-    "matplotlib",
     "tkinter",
     "_tkinter",
     "PySide6.Qt3DAnimation",

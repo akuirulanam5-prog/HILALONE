@@ -2432,3 +2432,166 @@ dialog.lightbox-dialog::backdrop {
     outline: 2px solid Highlight;
   }
 }
+
+
+/* ============================================================================
+ * HILALONE v1.2.0 — Quantitative Section & Scientific Crescent Arc Motion
+ * ============================================================================ */
+
+.hero-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-crescent-arc {
+  position: absolute;
+  top: -36px;
+  right: -28px;
+  width: 240px;
+  height: 240px;
+  color: rgba(56, 189, 248, 0.14);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero-crescent-arc__path {
+  stroke-dasharray: 640;
+  stroke-dashoffset: 640;
+  animation: hilaloneArcDraw 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes hilaloneArcDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.quant-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.quant-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(15, 23, 42, 0.65);
+  color: #cbd5e1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.quant-tab:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.quant-tab.is-active {
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #e0f2fe;
+}
+
+.quant-showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 28px;
+  align-items: start;
+  padding: 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(10, 18, 34, 0.72);
+}
+
+.quant-showcase__eyebrow {
+  display: inline-block;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #38bdf8;
+  margin-bottom: 8px;
+}
+
+.quant-showcase__title {
+  font-size: 1.45rem;
+  font-weight: 700;
+  color: #f8fafc;
+  margin: 0 0 10px;
+}
+
+.quant-showcase__desc {
+  color: #cbd5e1;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  margin: 0 0 16px;
+}
+
+.quant-showcase__list {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  color: #e2e8f0;
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+
+.quant-showcase__exports {
+  font-size: 0.86rem;
+  color: #94a3b8;
+  margin: 0 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.quant-showcase__note {
+  font-size: 0.82rem;
+  color: #94a3b8;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.quant-showcase__media {
+  margin: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: #050a14;
+}
+
+.quant-showcase__media img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.quant-showcase__media figcaption {
+  padding: 10px 14px;
+  font-size: 0.8rem;
+  color: #94a3b8;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+@media (max-width: 960px) {
+  .quant-showcase {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-crescent-arc__path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .quant-tab {
+    transition: none;
+  }
+}

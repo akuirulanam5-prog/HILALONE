@@ -4,12 +4,9 @@ import { Moon, SunMedium } from "lucide-react";
 export function HeroVisualShowcase() {
   const [nightMode, setNightMode] = useState(false);
 
-  const shot1600 = nightMode
-    ? "/screenshots/processing-result-night-1600.webp"
-    : "/screenshots/processing-result-dark-1600.webp";
-  const shot800 = nightMode
-    ? "/screenshots/processing-result-night-800.webp"
-    : "/screenshots/processing-result-dark-800.webp";
+  const shotSrc = nightMode
+    ? "/images/product/02-image-processing-night.webp"
+    : "/images/product/02-image-processing.webp";
   const iconWebp = "/branding/hilalone-icon-standard-96.webp";
 
   return (
@@ -26,7 +23,7 @@ export function HeroVisualShowcase() {
           <span className="hero-visual__mode-label">
             {nightMode ? "NIGHT VISION RED" : "STANDARD DARK"}
           </span>
-          <span className="hero-visual__status-pill">Data Uji Sintetis</span>
+          <span className="hero-visual__status-pill">HILALONE v1.2.0 · Demo</span>
         </div>
 
         <div className="theme-toggle-group" role="group" aria-label="Pratinjau tema antarmuka desktop">
@@ -53,23 +50,21 @@ export function HeroVisualShowcase() {
 
       <div className="hero-visual__screen">
         <img
-          src={shot1600}
-          srcSet={`${shot800} 800w, ${shot1600} 1600w`}
-          sizes="(max-width: 900px) 100vw, 680px"
+          src={shotSrc}
           alt={
             nightMode
-              ? "Tangkapan layar antarmuka desktop HILALONE dalam tema Night Vision Red memakai data uji sintetis"
-              : "Tangkapan layar antarmuka desktop HILALONE dalam tema Standard Dark memakai data uji sintetis"
+              ? "Tangkapan layar aktual HILALONE v1.2.0 dalam tema Night Vision Red memakai data demonstrasi sabit sintetis"
+              : "Tangkapan layar aktual HILALONE v1.2.0 dalam tema Standard Dark memakai data demonstrasi sabit sintetis"
           }
-          width={1600}
-          height={900}
+          width={1280}
+          height={740}
           fetchPriority="high"
         />
       </div>
 
       <figcaption className="hero-visual__caption">
-        <span>Antarmuka Desktop PySide6 (Windows)</span>
-        <span>Contoh pemrosesan memakai data uji sintetis, bukan observasi nyata</span>
+        <span>Tangkapan Layar Aktual HILALONE v1.2.0 (PySide6)</span>
+        <span>Menggunakan data demonstrasi sabit sintetis</span>
       </figcaption>
     </figure>
   );

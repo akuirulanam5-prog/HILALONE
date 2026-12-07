@@ -282,7 +282,7 @@ def test_main_window_branding_elements(qapp: QApplication) -> None:
         assert hasattr(window, "logo_label")
         assert window.logo_label.pixmap() is not None
         assert not window.logo_label.pixmap().isNull()
-        assert window.logo_label.pixmap().height() == 44
+        assert window.logo_label.pixmap().height() == 22
 
         # Cek teks judul dan subtitle tetap utuh
         assert hasattr(window, "title_label")

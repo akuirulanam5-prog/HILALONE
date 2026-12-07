@@ -84,21 +84,53 @@ class ConsoleLogPanel(QFrame):
         self._is_night_vision: bool = False
         self._auto_scroll: bool = True
         self._line_wrap: bool = True
+        self._needs_theme_rebuild: bool = False
         self._displayed_events: list[LogEvent] = []
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 6, 10, 6)
-        layout.setSpacing(6)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
+
+        def _make_sep() -> QFrame:
+            sep = QFrame()
+            sep.setFrameShape(QFrame.Shape.VLine)
+            sep.setFixedWidth(1)
+            sep.setFixedHeight(18)
+            sep.setStyleSheet("background-color: rgba(148, 163, 184, 0.22); border: none;")
+            return sep
+
+        def _make_icon_btn(
+            icon_name: str,
+            tooltip: str,
+            accessible_name: str,
+            *,
+            checkable: bool = False,
+            checked: bool = False,
+        ) -> QPushButton:
+            btn = QPushButton("")
+            btn.setObjectName("secondaryButton")
+            btn.setIcon(create_vector_icon(icon_name, size=16))
+            btn.setIconSize(QSize(16, 16))
+            btn.setFixedSize(30, 30)
+            btn.setStyleSheet("padding: 0px;")
+            btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            btn.setToolTip(tooltip)
+            btn.setAccessibleName(accessible_name)
+            if checkable:
+                btn.setCheckable(True)
+                btn.setChecked(checked)
+            return btn
 
         # ------------------------------------------------------------------
-        # Baris 1: Judul, Status Notifikasi, Filter, Detail, Search, Tutup
+        # Baris 1 (Tunggal & Ringkas): Judul, Filter, Detail, Search, & Grup Ikon Aksi
         # ------------------------------------------------------------------
         header_layout = QHBoxLayout()
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(6)
+        header_layout.setContentsMargins(0, 0, 0, 2)
+        header_layout.setSpacing(5)
 
-        title_lbl = QLabel("SCIENTIFIC PROCESSING LOG")
+        title_lbl = QLabel("LOG")
         title_lbl.setObjectName("sectionHeader")
+        title_lbl.setToolTip("Scientific Processing Log")
         header_layout.addWidget(title_lbl)
 
         self.status_notice_label = QLabel("")
@@ -106,18 +138,21 @@ class ConsoleLogPanel(QFrame):
         self.status_notice_label.setVisible(False)
         header_layout.addWidget(self.status_notice_label)
 
-        header_layout.addStretch(1)
-
         # Filter Level Dropdown
-        lbl_filter = QLabel("Filter:")
-        lbl_filter.setObjectName("infoKey")
-        header_layout.addWidget(lbl_filter)
-
         self.filter_combo = QComboBox()
-        self.filter_combo.setMinimumHeight(28)
-        self.filter_combo.setMinimumWidth(105)
-        self.filter_combo.setToolTip("Filter kategori pesan log yang ditampilkan")
+        self.filter_combo.setFixedHeight(30)
+        self.filter_combo.setMinimumWidth(104)
+        self.filter_combo.setToolTip("Filter kategori atau tingkat pesan log")
         self.filter_combo.addItem("All", ConsoleFilterCategory.ALL.value)
+        self.filter_combo.addItem("Image", ConsoleFilterCategory.IMAGE.value)
+        self.filter_combo.addItem("Processing", ConsoleFilterCategory.PROCESSING.value)
+        self.filter_combo.addItem("Calibration", ConsoleFilterCategory.CALIBRATION.value)
+        self.filter_combo.addItem("Stacking", ConsoleFilterCategory.STACKING.value)
+        self.filter_combo.addItem("AHD", ConsoleFilterCategory.AHD.value)
+        self.filter_combo.addItem("Save/Export", ConsoleFilterCategory.EXPORT.value)
+        self.filter_combo.addItem("System", ConsoleFilterCategory.SYSTEM.value)
+        self.filter_combo.addItem("Warning/Error", ConsoleFilterCategory.WARNING_ERROR.value)
+        self.filter_combo.insertSeparator(self.filter_combo.count())
         self.filter_combo.addItem("Info", ConsoleFilterCategory.INFO.value)
         self.filter_combo.addItem("Success", ConsoleFilterCategory.SUCCESS.value)
         self.filter_combo.addItem("Progress", ConsoleFilterCategory.PROGRESS.value)
@@ -129,18 +164,13 @@ class ConsoleLogPanel(QFrame):
         header_layout.addWidget(self.filter_combo)
 
         # Verbosity / Detail Mode Dropdown
-        lbl_verb = QLabel("Detail:")
-        lbl_verb.setObjectName("infoKey")
-        header_layout.addWidget(lbl_verb)
-
         self.verbosity_combo = QComboBox()
-        self.verbosity_combo.setMinimumHeight(28)
-        self.verbosity_combo.setMinimumWidth(102)
-        self.verbosity_combo.setToolTip("Tingkat kedalaman informasi yang dicatat (Normal / Verbose / Debug)")
+        self.verbosity_combo.setFixedHeight(30)
+        self.verbosity_combo.setMinimumWidth(86)
+        self.verbosity_combo.setToolTip("Tingkat kedalaman log (Normal / Verbose / Debug)")
         self.verbosity_combo.addItem("Normal", LogVerbosity.NORMAL.value)
         self.verbosity_combo.addItem("Verbose", LogVerbosity.VERBOSE.value)
         self.verbosity_combo.addItem("Debug", LogVerbosity.DEBUG.value)
-        # Sinkronkan nilai awal dropdown dengan verbosity logger saat ini tanpa memicu log perubahan
         init_verb = self.log_manager.verbosity.value
         for i in range(self.verbosity_combo.count()):
             if self.verbosity_combo.itemData(i) == init_verb:
@@ -151,131 +181,94 @@ class ConsoleLogPanel(QFrame):
 
         # Search Input + Result Counter
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Cari kata kunci, file, modul, Run ID...")
+        self.search_input.setPlaceholderText("Cari log...")
         self.search_input.setClearButtonEnabled(True)
-        self.search_input.setMinimumHeight(28)
-        self.search_input.setMinimumWidth(180)
-        self.search_input.setToolTip(
-            "Cari pesan berdasarkan kata kunci, nama file, modul, Run ID, atau kode error"
-        )
+        self.search_input.setFixedHeight(30)
+        self.search_input.setMinimumWidth(140)
+        self.search_input.setToolTip("Cari pesan berdasarkan nama file, fitur, model, confidence, atau kode error")
         self.search_input.textChanged.connect(self._on_filter_or_search_changed)
-        header_layout.addWidget(self.search_input)
+        header_layout.addWidget(self.search_input, 1)
 
         self.search_count_label = QLabel("")
         self.search_count_label.setObjectName("panelCounter")
-        self.search_count_label.setMinimumWidth(64)
+        self.search_count_label.setMinimumWidth(52)
         header_layout.addWidget(self.search_count_label)
 
-        self.toggle_hide_btn = QPushButton("Tutup")
-        self.toggle_hide_btn.setObjectName("secondaryButton")
-        self.toggle_hide_btn.setIcon(create_vector_icon("chevron-down", size=14))
-        self.toggle_hide_btn.setIconSize(QSize(14, 14))
-        self.toggle_hide_btn.setMinimumHeight(28)
+        header_layout.addWidget(_make_sep())
+
+        # Grup 1: Copy & Export
+        self.copy_selected_btn = _make_icon_btn("copy", "Salin teks log terpilih ke clipboard", "Copy Selected")
+        self.copy_selected_btn.clicked.connect(self.copy_selected_to_clipboard)
+        header_layout.addWidget(self.copy_selected_btn)
+
+        self.copy_all_btn = _make_icon_btn("clipboard", "Salin seluruh log yang ditampilkan ke clipboard", "Copy All")
+        self.copy_all_btn.clicked.connect(self.copy_all_to_clipboard)
+        header_layout.addWidget(self.copy_all_btn)
+
+        self.export_visible_btn = _make_icon_btn("download", "Ekspor baris log yang sedang tampil", "Export Visible")
+        self.export_visible_btn.clicked.connect(self._on_export_visible_clicked)
+        header_layout.addWidget(self.export_visible_btn)
+
+        self.export_btn = _make_icon_btn("file-down", "Ekspor seluruh log sesi lengkap (.txt)", "Export Complete Log")
+        self.export_btn.clicked.connect(self._on_export_clicked)
+        self.export_complete_btn = self.export_btn
+        header_layout.addWidget(self.export_btn)
+
+        self.open_folder_btn = _make_icon_btn("folder-open", "Buka folder penyimpanan log permanen", "Open Log Folder")
+        self.open_folder_btn.clicked.connect(self.open_log_folder)
+        header_layout.addWidget(self.open_folder_btn)
+
+        header_layout.addWidget(_make_sep())
+
+        # Grup 2: Kontrol Scroll, Wrap, Clear & Tutup
+        self.auto_scroll_btn = _make_icon_btn(
+            "arrow-down-to-line",
+            "Auto-scroll: ON — Ikuti pesan terbaru secara otomatis",
+            "Auto-scroll",
+            checkable=True,
+            checked=True,
+        )
+        self.auto_scroll_btn.toggled.connect(self._on_auto_scroll_toggled)
+        header_layout.addWidget(self.auto_scroll_btn)
+
+        self.pause_scroll_btn = _make_icon_btn(
+            "pause",
+            "Pause Scroll — Tahan posisi gulir saat pesan baru masuk",
+            "Pause Scroll",
+            checkable=True,
+            checked=False,
+        )
+        self.pause_scroll_btn.toggled.connect(self._on_pause_scroll_toggled)
+        header_layout.addWidget(self.pause_scroll_btn)
+
+        self.wrap_btn = _make_icon_btn(
+            "wrap-text",
+            "Line Wrap — Aktifkan atau nonaktifkan pelipatan baris otomatis",
+            "Line Wrap",
+            checkable=True,
+            checked=True,
+        )
+        self.wrap_btn.toggled.connect(self._on_line_wrap_toggled)
+        header_layout.addWidget(self.wrap_btn)
+
+        self.clear_btn = _make_icon_btn(
+            "trash-2",
+            "Clear Console — Bersihkan tampilan layar (file log permanen tetap tersimpan)",
+            "Clear Console",
+        )
+        self.clear_btn.clicked.connect(self._on_clear_clicked)
+        header_layout.addWidget(self.clear_btn)
+
+        header_layout.addWidget(_make_sep())
+
+        self.toggle_hide_btn = _make_icon_btn("chevron-down", "Sembunyikan panel Console Log", "Tutup Console")
         self.toggle_hide_btn.clicked.connect(self.hide)
         header_layout.addWidget(self.toggle_hide_btn)
 
         layout.addLayout(header_layout)
 
         # ------------------------------------------------------------------
-        # Baris 2: Action Toolbar (Copy, Export, Clear, Folder, Scroll, Wrap)
-        # ------------------------------------------------------------------
-        action_layout = QHBoxLayout()
-        action_layout.setContentsMargins(0, 0, 0, 0)
-        action_layout.setSpacing(6)
-
-        self.copy_selected_btn = QPushButton("Copy Selected")
-        self.copy_selected_btn.setObjectName("secondaryButton")
-        self.copy_selected_btn.setIcon(create_vector_icon("copy", size=14))
-        self.copy_selected_btn.setIconSize(QSize(14, 14))
-        self.copy_selected_btn.setMinimumHeight(28)
-        self.copy_selected_btn.setToolTip("Salin teks log yang sedang dipilih ke clipboard")
-        self.copy_selected_btn.clicked.connect(self.copy_selected_to_clipboard)
-        action_layout.addWidget(self.copy_selected_btn)
-
-        self.copy_all_btn = QPushButton("Copy All")
-        self.copy_all_btn.setObjectName("secondaryButton")
-        self.copy_all_btn.setIcon(create_vector_icon("clipboard", size=14))
-        self.copy_all_btn.setIconSize(QSize(14, 14))
-        self.copy_all_btn.setMinimumHeight(28)
-        self.copy_all_btn.setToolTip("Salin seluruh baris log yang sedang ditampilkan ke clipboard")
-        self.copy_all_btn.clicked.connect(self.copy_all_to_clipboard)
-        action_layout.addWidget(self.copy_all_btn)
-
-        self.export_visible_btn = QPushButton("Export Visible")
-        self.export_visible_btn.setObjectName("secondaryButton")
-        self.export_visible_btn.setIcon(create_vector_icon("download", size=14))
-        self.export_visible_btn.setIconSize(QSize(14, 14))
-        self.export_visible_btn.setMinimumHeight(28)
-        self.export_visible_btn.setToolTip("Ekspor baris log yang sedang tampil (sesuai filter/pencarian)")
-        self.export_visible_btn.clicked.connect(self._on_export_visible_clicked)
-        action_layout.addWidget(self.export_visible_btn)
-
-        self.export_btn = QPushButton("Export Complete Log...")
-        self.export_btn.setObjectName("secondaryButton")
-        self.export_btn.setIcon(create_vector_icon("download", size=14))
-        self.export_btn.setIconSize(QSize(14, 14))
-        self.export_btn.setMinimumHeight(28)
-        self.export_btn.setToolTip("Ekspor seluruh catatan sesi tanpa terpengaruh filter atau Clear Console")
-        self.export_btn.clicked.connect(self._on_export_clicked)
-        self.export_complete_btn = self.export_btn
-        action_layout.addWidget(self.export_btn)
-
-        self.open_folder_btn = QPushButton("Open Log Folder")
-        self.open_folder_btn.setObjectName("secondaryButton")
-        self.open_folder_btn.setIcon(create_vector_icon("folder-open", size=14))
-        self.open_folder_btn.setIconSize(QSize(14, 14))
-        self.open_folder_btn.setMinimumHeight(28)
-        self.open_folder_btn.setToolTip("Buka folder penyimpanan file log permanen di Windows Explorer")
-        self.open_folder_btn.clicked.connect(self.open_log_folder)
-        action_layout.addWidget(self.open_folder_btn)
-
-        action_layout.addStretch(1)
-
-        self.auto_scroll_btn = QPushButton("Auto-scroll: ON")
-        self.auto_scroll_btn.setObjectName("secondaryButton")
-        self.auto_scroll_btn.setCheckable(True)
-        self.auto_scroll_btn.setChecked(True)
-        self.auto_scroll_btn.setMinimumHeight(28)
-        self.auto_scroll_btn.setToolTip("Aktifkan untuk mengikuti pesan terbaru; matikan (Pause) untuk menahan posisi baca")
-        self.auto_scroll_btn.toggled.connect(self._on_auto_scroll_toggled)
-        action_layout.addWidget(self.auto_scroll_btn)
-
-        self.pause_scroll_btn = QPushButton("Pause Scroll")
-        self.pause_scroll_btn.setObjectName("secondaryButton")
-        self.pause_scroll_btn.setCheckable(True)
-        self.pause_scroll_btn.setChecked(False)
-        self.pause_scroll_btn.setMinimumHeight(28)
-        self.pause_scroll_btn.setToolTip("Tahan posisi gulir agar tidak berpindah saat pesan baru masuk")
-        self.pause_scroll_btn.toggled.connect(self._on_pause_scroll_toggled)
-        action_layout.addWidget(self.pause_scroll_btn)
-
-        self.wrap_btn = QPushButton("Line Wrap")
-        self.wrap_btn.setObjectName("secondaryButton")
-        self.wrap_btn.setCheckable(True)
-        self.wrap_btn.setChecked(True)
-        self.wrap_btn.setMinimumHeight(28)
-        self.wrap_btn.setToolTip("Aktifkan atau nonaktifkan pelipatan baris otomatis (Line Wrapping)")
-        self.wrap_btn.toggled.connect(self._on_line_wrap_toggled)
-        action_layout.addWidget(self.wrap_btn)
-
-        self.clear_btn = QPushButton("Clear Console")
-        self.clear_btn.setObjectName("secondaryButton")
-        self.clear_btn.setIcon(create_vector_icon("trash-2", size=14))
-        self.clear_btn.setIconSize(QSize(14, 14))
-        self.clear_btn.setMinimumHeight(28)
-        self.clear_btn.setToolTip(
-            "Bersihkan tampilan layar Console (file log permanen dan riwayat sesi tetap tersimpan)"
-        )
-        self.clear_btn.clicked.connect(self._on_clear_clicked)
-        action_layout.addWidget(self.clear_btn)
-
-        layout.addLayout(action_layout)
-
-        # Pastikan seluruh tombol memiliki lebar minimum yang mencukupi teks tebal + padding
-        self._ensure_all_button_widths()
-
-        # ------------------------------------------------------------------
-        # Baris 3: Area Teks Monospaced Berwarna Semantik
+        # Baris 2: Area Teks Monospaced Berwarna Semantik
         # ------------------------------------------------------------------
         self.text_edit = QPlainTextEdit()
         self.text_edit.setReadOnly(True)
@@ -321,83 +314,35 @@ class ConsoleLogPanel(QFrame):
         return min_w
 
     def _ensure_all_button_widths(self) -> None:
-        """Memastikan seluruh tombol pada toolbar Console tidak pernah mengalami pemotongan teks."""
-        self._configure_button_width(
-            self.auto_scroll_btn,
-            ("Auto-scroll: ON", "Auto-scroll: OFF"),
-            has_icon=False,
-            extra_padding=34,
-        )
-        self._configure_button_width(
-            self.pause_scroll_btn,
-            ("Pause Scroll",),
-            has_icon=False,
-            extra_padding=28,
-        )
-        self._configure_button_width(
-            self.wrap_btn,
-            ("Line Wrap",),
-            has_icon=False,
-            extra_padding=28,
-        )
-        self._configure_button_width(
-            self.copy_selected_btn,
-            ("Copy Selected",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.copy_all_btn,
-            ("Copy All",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.export_visible_btn,
-            ("Export Visible",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.export_btn,
-            ("Export Complete Log...",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.open_folder_btn,
-            ("Open Log Folder",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.clear_btn,
-            ("Clear Console",),
-            has_icon=True,
-            extra_padding=26,
-        )
-        self._configure_button_width(
-            self.toggle_hide_btn,
-            ("Tutup",),
-            has_icon=True,
-            extra_padding=24,
-        )
+        """Seluruh tombol Console Log kini icon-only 28x28 sehingga tidak mungkin terpotong."""
+        return
+
+    def showEvent(self, event: object) -> None:  # noqa: N802
+        super().showEvent(event)  # type: ignore[arg-type]
+        if self._needs_theme_rebuild:
+            self._needs_theme_rebuild = False
+            self._rebuild_view()
 
     # ------------------------------------------------------------------ Tema & Warna Semantik
     def set_night_vision(self, active: bool) -> None:
-        """Menyesuaikan warna ikon dan palet warna log secara real-time saat tema berubah."""
+        """Menyesuaikan warna ikon dan palet warna log secara instan saat tema berubah."""
         self._is_night_vision = bool(active)
-        self.clear_btn.setIcon(create_themed_vector_icon("trash-2", night_vision=active, size=14))
-        self.export_btn.setIcon(create_themed_vector_icon("download", night_vision=active, size=14))
-        self.export_visible_btn.setIcon(create_themed_vector_icon("download", night_vision=active, size=14))
-        self.copy_selected_btn.setIcon(create_themed_vector_icon("copy", night_vision=active, size=14))
-        self.copy_all_btn.setIcon(create_themed_vector_icon("clipboard", night_vision=active, size=14))
-        self.open_folder_btn.setIcon(create_themed_vector_icon("folder-open", night_vision=active, size=14))
-        self.toggle_hide_btn.setIcon(create_themed_vector_icon("chevron-down", night_vision=active, size=14))
+        self.clear_btn.setIcon(create_themed_vector_icon("trash-2", night_vision=active, size=15))
+        self.export_btn.setIcon(create_themed_vector_icon("file-down", night_vision=active, size=15))
+        self.export_visible_btn.setIcon(create_themed_vector_icon("download", night_vision=active, size=15))
+        self.copy_selected_btn.setIcon(create_themed_vector_icon("copy", night_vision=active, size=15))
+        self.copy_all_btn.setIcon(create_themed_vector_icon("clipboard", night_vision=active, size=15))
+        self.open_folder_btn.setIcon(create_themed_vector_icon("folder-open", night_vision=active, size=15))
+        self.auto_scroll_btn.setIcon(create_themed_vector_icon("arrow-down-to-line", night_vision=active, size=15))
+        self.pause_scroll_btn.setIcon(create_themed_vector_icon("pause", night_vision=active, size=15))
+        self.wrap_btn.setIcon(create_themed_vector_icon("wrap-text", night_vision=active, size=15))
+        self.toggle_hide_btn.setIcon(create_themed_vector_icon("chevron-down", night_vision=active, size=15))
 
-        self._ensure_all_button_widths()
-        # Render ulang tampilan log dengan palet warna tema baru tanpa mengubah isi pesan
-        self._rebuild_view()
+        if self.isVisible():
+            self._needs_theme_rebuild = False
+            self._rebuild_view()
+        else:
+            self._needs_theme_rebuild = True
 
     def current_filter_criteria(self) -> LogFilterCriteria:
         """Menyusun objek ``LogFilterCriteria`` berdasarkan status kontrol UI saat ini."""
@@ -418,7 +363,7 @@ class ConsoleLogPanel(QFrame):
             category=cat,
             verbosity=verb,
             search_query=query,
-            preserve_historical_verbosity=True,
+            preserve_historical_verbosity=False,
         )
 
     def set_filter_category(self, category: ConsoleFilterCategory | str) -> None:
@@ -473,10 +418,31 @@ class ConsoleLogPanel(QFrame):
         return self._build_level_format(LogLevel.INFO, bold=False)
 
     def _insert_entry_with_cursor(self, cursor: QTextCursor, entry: LogEvent) -> None:
-        """Menyisipkan satu LogEvent ke QTextCursor; untuk blok SUMMARY mewarnai hanya nilai status."""
-        line_text = format_console_line(entry)
+        """Menyisipkan satu LogEvent ke QTextCursor sesuai tingkat Detail (NORMAL/VERBOSE/DEBUG)."""
+        active_verb = self.current_filter_criteria().verbosity
+        line_text = format_console_line(entry, verbosity=active_verb)
         if entry.raw_block is None:
-            cursor.insertText(line_text, self._build_char_format(entry))
+            sub_lines = line_text.splitlines()
+            if len(sub_lines) <= 1:
+                cursor.insertText(line_text, self._build_char_format(entry))
+                return
+            fmt_main = self._build_char_format(entry)
+            fmt_verbose = self._build_level_format(LogLevel.INFO, bold=False)
+            fmt_debug = self._build_level_format(LogLevel.DEBUG, bold=False)
+            fmt_trace = self._build_level_format(LogLevel.ERROR, bold=False)
+            for idx, s_line in enumerate(sub_lines):
+                if idx > 0:
+                    cursor.insertBlock()
+                if idx == 0:
+                    cursor.insertText(s_line, fmt_main)
+                else:
+                    st = s_line.lstrip()
+                    if st.startswith("[TRACE]"):
+                        cursor.insertText(s_line, fmt_trace)
+                    elif st.startswith(("[DEBUG]", "[SYS]", "[META]")):
+                        cursor.insertText(s_line, fmt_debug)
+                    else:
+                        cursor.insertText(s_line, fmt_verbose)
             return
 
         fmt_section = self._build_level_format(LogLevel.SECTION, bold=True)
@@ -605,12 +571,11 @@ class ConsoleLogPanel(QFrame):
 
     def _on_auto_scroll_toggled(self, checked: bool) -> None:
         self._auto_scroll = bool(checked)
-        self.auto_scroll_btn.setText("Auto-scroll: ON" if checked else "Auto-scroll: OFF")
-        self._configure_button_width(
-            self.auto_scroll_btn,
-            ("Auto-scroll: ON", "Auto-scroll: OFF"),
-            has_icon=False,
-            extra_padding=34,
+        self.auto_scroll_btn.setText("")
+        self.auto_scroll_btn.setToolTip(
+            "Auto-scroll: ON — Ikuti pesan terbaru secara otomatis"
+            if checked
+            else "Auto-scroll: OFF — Posisi gulir ditahan"
         )
         self.pause_scroll_btn.blockSignals(True)
         self.pause_scroll_btn.setChecked(not checked)
@@ -753,10 +718,11 @@ class ConsoleLogPanel(QFrame):
             else:
                 out_p = self.log_manager.export_complete_log(p)
 
-            self.log_manager.info(
+            self.log_manager.success(
                 LogModule.EXPORT,
-                f"{'Visible' if visible_only else 'Complete'} log exported to: {out_p}",
+                f"Log {'tampilan' if visible_only else 'lengkap'} diekspor: {out_p.name}",
                 details={"output_location": str(out_p), "mode": "VISIBLE" if visible_only else "COMPLETE"},
+                verbose_lines=(f"Lokasi berkas: {out_p}", f"Cakupan: {'Visible' if visible_only else 'Complete Session'}"),
             )
             QMessageBox.information(
                 self,
@@ -765,6 +731,14 @@ class ConsoleLogPanel(QFrame):
             )
             return out_p
         except Exception as exc:
+            self.log_manager.error(
+                LogModule.EXPORT,
+                f"Gagal mengekspor log ke '{p.name}'.",
+                str(exc),
+                exc=exc,
+                operation="export_console_log",
+                details={"target_path": str(p)},
+            )
             QMessageBox.critical(
                 self,
                 "Gagal Ekspor Log",

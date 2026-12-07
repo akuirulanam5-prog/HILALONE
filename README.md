@@ -1,145 +1,166 @@
 # HILALONE — Automated Hilal Image Processing
 
-**HILALONE** (v1.1.3) adalah aplikasi desktop Windows berbasis Python dan PySide6 untuk pengolahan citra pengamatan hilal dan bulan sabit muda secara otomatis, ilmiah, dan deterministik dengan prinsip *"Enhance the Signal, Never Invent the Signal"*.
+**HILALONE** (`v1.2.0`) adalah perangkat lunak desktop Windows berbasis Python dan PySide6 untuk pembukaan, pengolahan, inspeksi, deteksi kandidat, dan analisis kuantitatif citra pengamatan hilal secara deterministik dengan prinsip *"Enhance the Signal, Never Invent the Signal"*.
 
 ---
 
-## Apa yang Baru di v1.1.3 (Release Highlights)
+## Gambaran Umum
 
-1. **Scientific Processing Timeline & Report Schema v2.0 (`*_processing_report.json`)**:
-   - Struktur laporan JSON penelitian generasi baru (`schema_version: "2.0"`) yang merekam perjalanan lengkap pengolahan citra sejak pengguna menekan **Open Image** (`session_start_timestamp`) hingga berkas foto hasil selesai ditulis dan diverifikasi di disk (`session_end_timestamp`).
-   - Memisahkan **9 bagian ilmiah utama**: `report_metadata`, `session_information`, `source_data` (dengan deduplikasi otomatis sehingga 1 berkas Video/SER dengan $N$ frame dicatat sebagai 1 entri berkas sumber dengan `decoded_frame_count = N`), `user_interaction_timeline`, `workflow_idle_intervals` (waktu tunggu saat tidak ada proses backend aktif), `processing_pipeline` (11 sub-tahap terpisah), `scientific_data_branches`, `output_information` (memisahkan durasi dialog Save dari durasi tulis disk aktual), dan `timing_summary`.
-   - Mendukung pembacaan arsip laporan Schema `v1.0` lama melalui `load_processing_report()`.
-2. **Tipografi & Alignment Ringkasan Tiga Kolom Sejajar (`format_aligned_summary`)**:
-   - Seluruh ringkasan manusia (`PROCESSING SUMMARY`, `OUTPUT SAVE SUMMARY`, berkas `.log`/`.txt`, dan `human_readable_summary`) kini dikelompokkan ke dalam 5 bagian (`SESSION INFORMATION`, `INPUT INFORMATION`, `PROCESSING RESULTS`, `OUTPUT INFORMATION`, `TIME SUMMARY`) dengan seluruh tanda titik dua (` : `) sejajar vertikal sempurna dan *line-wrapping* nilai panjang tepat di bawah kolom `VALUE`.
-   - Pewarnaan semantik selektif pada Console (hanya nilai status yang diwarnai khusus di tema **Standard Dark** & **Night Vision Red**, serta teks murni bebas ANSI saat diekspor ke `.log`/`.txt`).
-3. **Professional Scientific Processing Log & Console System (`src/hilalone/core/logging/`)**:
-   - Arsitektur logging ilmiah terpusat dengan **Application Session ID (`SES-...`)**, **Processing Run ID (`RUN-...`)**, serta tiga mode Detail fungsional (**Normal**, **Verbose**, dan **Debug**).
-   - Standardisasi seluruh format durasi ke **`0.00 s` / `Duration: 0.00 s`**, perbaikan tata letak tombol `Auto-scroll: ON/OFF`, dan pengarahan otomatis dialog **Export Visible / Complete Log** ke folder sumber citra aktif.
-4. **Desktop Auto-Update System & Pembaruan Branding (v1.1.0 – v1.1.3)**:
-   - Menu **Help** (**Check for Updates...**, **Automatic Update Check**, **Report an Issue...**, **About HILALONE...**) terintegrasi langsung dengan GitHub Releases API dan verifikasi checksum **SHA-256**.
+HILALONE dirancang untuk pengamat hilal (tim rukyat), peneliti, akademisi astronomi/ilmu falak, dan pegiat astrofotografi yang membutuhkan alur pengolahan citra astronomi yang transparan, konsisten, dan aman terhadap data asli.
+
+Aplikasi ini menyelesaikan masalah umum pengolahan citra sabit tipis—seperti derau latar langit, gradien cahaya senja, serta risiko perubahan data ilmiah oleh penyuntingan visual—dengan menjaga representasi internal **float32 linear**, memisahkan berkas master ilmiah dari tampilan layar, dan mengarahkan seluruh hasil penyimpanan otomatis ke folder sumber tempat citra atau video dibuka.
 
 ---
 
 ## Fitur Utama
 
-- **Dukungan Multi-Format Input (Read-Only)**:
-  - Gambar tunggal: **FITS** (`astropy`), **TIFF** 8/16/32-bit (`tifffile`), **RAW kamera** (CR2/CR3/NEF/ARW/DNG via `rawpy` / LibRaw), **PNG**, dan **JPEG**.
-  - Multi-frame & Video: urutan banyak gambar, direktori folder, video container (**MP4**, **MOV**, **AVI** via PyAV/FFmpeg terbundel), dan format astronomi **SER**.
-  - Berkas sumber selalu dibuka dalam mode baca-saja (*read-only*) dan tidak pernah diubah atau ditimpa.
-- **Tiga Profil Pemrosesan Otomatis (`BASIC`, `MEDIUM`, `HIGH`)**:
-  - **BASIC**: Mean stacking, ekstraksi latar polinomial derajat 1, kontras global, dan MTF otomatis.
-  - **MEDIUM**: Sigma-clipped mean stacking, polinomial derajat 2 atau TPS RBF, CLAHE terbatas, dan Asinh + MTF.
-  - **HIGH**: Quality-weighted robust stacking, background robust otomatis, kontras adaptif, dan adaptive/GHT stretch.
-- **Integritas Ilmiah Citra**:
-  - Representasi internal **float32 linear** hingga tahap ekspor visual.
-  - Mempertahankan jenis citra asli (**mono tetap mono**, **RGB tetap RGB**) dengan operasi *luminance-aware* untuk mencegah pergeseran warna.
-  - Pemisahan tegas antara **hasil linear** (FITS / TIFF) dan **hasil visual** yang di-*stretch* (PNG / TIFF / Snapshot).
-  - Pengukuran pergeseran antar frame bersifat baca-saja terhadap frame referensi tanpa alignment/warping otomatis; tidak menggunakan KOMBAT, denoise/sharpening otomatis, dark/bias, maupun deteksi AI.
-  - Kalibrasi **Flat-Field opsional** jika master flat yang sesuai tersedia.
-- **Antarmuka Desktop Astronomi (PySide6)**:
-  - *Image Viewer* interaktif (zoom fit/1:1, pan, rotasi, flip horizontal/vertikal, serta mode **Normal / Negative View**).
-  - Panel kontrol bertingkat berbasis *Collapsible Accordion* (`Input & Sequence`, `Automated Image Processing`, `Image Information`, `Sensor Information`).
-  - Jendela **Histogram**, **Kurva**, **Info / Header FITS**, **Console Log**, serta menu **Help** (**Check for Updates**, **Report an Issue**, **About HILALONE**) yang terintegrasi dengan GitHub Releases.
-  - Dukungan dua tema antarmuka: **Standard Dark Theme** dan **Night Vision Red Theme** beserta aset branding resmi.
+### 1. Image Input & Viewer
+- **Pembukaan Berkas Baca-Saja (*Read-Only*)**: Mendukung Single Image, Multiple Images, Folder Sequence, Video (`MP4`, `MOV`, `AVI`), dan video astronomi `SER`.
+- **Image Viewer Interaktif**: Zoom (*Fit*, `1:1`, *zoom in/out*), *pan*, rotasi 90° CW/CCW, *flip* horizontal/vertikal, mode **Normal / Negative View**, seleksi ROI manual (*Protected Region*), serta pemilih layer pratinjau (*Final Display*, *Enhanced*, *Background Corrected*, *Background Model*, *Original*).
+- **Integritas Kanal & Presisi**: Data diproses dalam `float32` tanpa kuantisasi dini ke 8-bit; citra monokrom tetap monokrom dan citra RGB tetap RGB melalui pemrosesan *luminance-aware*.
+
+### 2. Image Processing
+- **Workflow Pemrosesan Utama (`BASIC`)**: Sistem pemrosesan telah disederhanakan untuk menggunakan **satu metode pemrosesan `BASIC` sebagai workflow utama**, tanpa pilihan tingkatan profil pemrosesan (`Medium`/`High`) seperti pada versi sebelumnya.
+- **Kalibrasi Flat-Field (Opsional)**: Mendukung pemuatan Master Flat secara universal (single image, multi-gambar, folder, video, atau SER) dan terintegrasi langsung ke tombol **Mulai Proses**.
+- **Stacking Tanpa Alignment Geometris**: Menggabungkan frame yang kompatibel menggunakan *mean stacking* tanpa *image registration*, *warping*, KOMBAT, *denoise*, maupun *sharpening* otomatis.
+- **Background Extraction, Enhancement & Stretch**:
+  - Pemodelan latar langit (Polinomial derajat 1/2, TPS RBF, atau Auto RBF) dengan proteksi struktur sabit dan deteksi *overcorrection*.
+  - Peningkatan kontras lokal menggunakan CLAHE terbatas (*luminance-aware*).
+  - Transformasi tampilan (*Linear + MTF*, *Asinh + MTF*, *Adaptive Asinh + MTF*, dan *GHS + MTF*) yang terpisah dari data linear ilmiah.
+
+### 3. Automatic Hilal Detection (AHD — ALPHA)
+- **Model AI Opsional (*Lazy-Loaded*)**: Menggunakan model `YOLO11n` (`hilal_yolo11n_exp3/best.pt`) yang hanya dimuat saat pengguna mengaktifkan fitur AHD.
+- **Mode Pemindaian**: Tersedia **Standard Scan** (1 pass cepat) dan **Deep Scan** (Multi-View TTA lintas orientasi dan skala dengan fusion NMS).
+- **Kontrol & Overlay**: Pemilihan *confidence threshold* (`0.15`, `0.20`, `0.294` default, `0.45`) serta *bounding box overlay* langsung pada Image Viewer.
+- *Catatan*: Skor *confidence* AHD adalah prediksi model AI, bukan penentu visibilitas hilal secara astronomis; verifikasi manusia tetap diperlukan.
+
+### 4. Image Inspection
+- **Histogram**: Jendela terpisah dengan skala Linear/Logarithmic, pengaturan *Bins*, tampilan per kanal RGB + rata-rata atau monokrom, statistik citra, serta ekspor grafik PNG dan tabel CSV.
+- **Curves Adjustment**: Editor kurva PCHIP interaktif untuk RGB/Luminance maupun kanal Red, Green, Blue secara terpisah beserta preset bawaan (*Linear*, *S-Curve*, *Shadow Lift*, *Highlight Compress*).
+- **Metadata Inspector**: Pemeriksa properti citra 5 kategori (termasuk header FITS, EXIF/RAW, video, dan SER), pencarian real-time, salin ke clipboard, serta penyuntingan catatan/keyword kustom dalam sesi tanpa mengubah berkas sumber.
+- **Scientific Processing Log**: Console log terpusat dengan *Session ID* (`SES-...`), *Run ID* (`RUN-...`), tiga tingkat detail (*Normal*, *Verbose*, *Debug*), filter modul, dan ekspor ke `.log`, `.jsonl`, `.txt`, `.csv`, serta `.json`.
+
+### 5. Quantitative Hilal Analysis (Phase 1–3)
+Tersedia sebagai workspace analisis terpisah yang menerima layer citra serta ROI/deteksi AHD aktif:
+- **Phase 1 — Photometric Analysis**: Pengukuran sinyal bersih, estimasi latar langit, SNR, kontras lokal, dan ekspor hasil (CSV, JSON, ROI, histogram).
+- **Phase 2 — Dimensional & Morphological Analysis**: Segmentasi wilayah sabit, ekstraksi *centerline*, pengukuran ketebalan serta panjang busur, dan ekspor mask PNG, centerline, CSV/JSON morfometri, serta profil ketebalan.
+- **Phase 3 — Geometrical & Curvature Analysis**: *Circle fitting*, *ellipse fitting*, profil kelengkungan sabit, analisis residual sudut, dan ekspor CSV/JSON, geometri SVG, serta overlay PNG.
 
 ---
 
-## Struktur Proyek
+## Format Input yang Didukung
 
-```text
-HILALONE/
-├─ assets/
-│  ├─ branding/           # Ikon ringkas, ikon (.ico), dan logo lengkap Standard / Night Vision Red
-│  └─ hilalone-icons/     # Paket sumber resmi ikon & logo (SVG, PNG, ICO, Web)
-├─ docs/                  # Dokumen spesifikasi, roadmap, gambaran proyek, & laporan audit
-├─ hooks/                 # Hook PyInstaller kustom (astropy)
-├─ src/hilalone/
-│  ├─ core/logging/       # Sistem Scientific Processing Log terpusat (.log, .jsonl, filter, session)
-│  ├─ gui/                # Antarmuka PySide6, viewer, panel, dialog, worker thread
-│  ├─ input_manager/      # Adapter pembacaaan FITS, TIFF, RAW, SER, Video, sequence manager
-│  ├─ output_manager/     # Penulis hasil linear & visual terpisah + riwayat pemrosesan
-│  ├─ processing/         # Pipeline otomatis, stacking, flat calibration, background, stretch
-│  ├─ updates/            # Pemeriksa pembaruan GitHub Releases, verifikasi SHA-256 & worker
-│  └─ main.py             # Entry point aplikasi desktop
-├─ tests/                 # Pengujian unit & UI (pytest) menggunakan data sintetis
-├─ HILALONE.spec          # Konfigurasi build Windows executable (PyInstaller ONE-DIR)
-├─ HILALONE.iss           # Skrip Windows Installer (Inno Setup 7)
-├─ build_windows.bat      # Otomasi build Windows executable ke dist\HILALONE\
-├─ build_installer.bat    # Otomasi kompilasi Windows installer ke release\HILALONE_Setup.exe
-├─ clean_build.bat        # Pembersih artefak build sementara
-├─ BUILD_README.md        # Panduan rinci build & distribusi Windows
-├─ AGENTS.md              # Aturan arsitektur & batasan ilmiah proyek
-├─ pyproject.toml         # Konfigurasi proyek dan pytest
-└─ requirements*.txt      # Daftar dependensi terkunci (runtime, build, dev)
-```
+| Kategori | Format | Status Dukungan |
+|---|---|---|
+| **Citra Ilmiah** | FITS (`.fit`, `.fits`, `.fts`, termasuk Multi-HDU) | Didukung penuh (`astropy`) |
+| **Citra Raster** | TIFF 8/16/32-bit (`.tif`, `.tiff`, termasuk Multi-Page), PNG, JPEG, BMP | Didukung penuh (`tifffile`, Qt) |
+| **Video & Sequence** | MP4, MOV, AVI, SER (`.ser`), Folder Sequence, Multiple Images | Didukung penuh (`av`/PyAV, `ser_reader`) |
+| **RAW Kamera** | CR2, CR3, NEF, ARW, DNG, ORF, RAF, RW2, PEF, SRW | Didukung terbatas (`rawpy`/LibRaw; teruji sintetis, belum diuji luas dengan berkas kamera lapangan asli) |
 
 ---
 
-## Kebutuhan Lingkungan Pengembangan
+## Alur Penggunaan
 
-- **Sistem Operasi**: Windows 10 / 11 (64-bit)
-- **Python**: `3.10.11` (64-bit) dalam virtual environment terpisah (`.venv`)
-- **Pustaka Utama**: `PySide6==6.12.0`, `numpy==2.2.6`, `astropy==6.1.7`, `scipy==1.15.3`, `scikit-image==0.25.2`, `tifffile==2025.5.10`, `rawpy==0.27.1`, `av==17.1.0`, `pillow==12.3.0`.
+1. **Buka Sumber**: Pilih citra tunggal, kumpulan gambar, folder sequence, video, atau berkas SER melalui menu **Open Image**.
+2. **Periksa Data**: Tinjau dimensi, kanal, status kompatibilitas sequence, histogram, atau header metadata melalui panel kanan dan toolbar atas.
+3. **Proses Otomatis**: Aktifkan kalibrasi Flat-Field bila diperlukan, lalu klik **Mulai Proses** untuk menjalankan alur **BASIC**.
+4. **Tinjau Hasil**: Bandingkan layer (*Final Display*, *Enhanced*, *Background Corrected*, *Background Model*, *Original*), buka **Histogram** atau **Kurva**.
+5. **Deteksi AHD (Opsional)**: Aktifkan ikon **AHD** pada toolbar atas untuk memindai kandidat sabit.
+6. **Analisis Kuantitatif (Opsional)**: Buka **Quantitative Analysis** untuk menjalankan pengukuran Phase 1–3 pada ROI citra.
+7. **Simpan & Ekspor**: Simpan hasil linear, pratinjau visual, snapshot, atau laporan pengukuran langsung ke folder sumber aktif.
 
 ---
 
-## Menjalankan Aplikasi (Development)
+## Antarmuka & Visualisasi
 
-1. Buat dan aktifkan virtual environment Python 3.10.11 (`.venv`), lalu pasang dependensi:
+- **Image Viewer**: Kanvas utama dengan toolbar aksi di bagian bawah dan indikator status koordinat/nilai piksel.
+- **Tema Observasi**: Mendukung **Standard Dark** dan **Night Vision Red** yang menyelaraskan seluruh panel, ikon, dialog, hingga title bar Windows.
+- **Jendela Analisis Terpisah**: Histogram, Curves Adjustment, Metadata Inspector, Console Log, dan Quantitative Analysis dibuka sebagai jendela/panel mandiri agar ruang pandang citra tetap luas.
+
+---
+
+## Output & Sistem Penyimpanan Berbasis Sumber
+
+HILALONE menerapkan **Source-Based Unified Output Directory System** (`src/hilalone/core/storage/`):
+- **Folder Default Otomatis**: Seluruh dialog Save/Export (Snapshot, Hasil Pemrosesan, Histogram, Quantitative Phase 1–3, Console Log) secara default mengarah langsung ke **folder tempat berkas citra atau video sumber dibuka**.
+- **Session Log Otomatis**: Log sesi (`<nama_sumber>_HILALONE_Log_<timestamp>.log`) ditulis otomatis secara *append-only* dan *thread-safe* di sebelah berkas sumber aktif.
+- **Format Output**:
+  - Data ilmiah linear: `FITS` dan `TIFF` (`float32` + riwayat proses header).
+  - Tampilan visual & overlay: `PNG` dan `SVG` (geometri Phase 3).
+  - Data tabular & laporan: `CSV`, `JSON` (termasuk laporan timeline Schema `v2.0`), `JSONL`, `LOG`, dan `TXT`.
+- **Proteksi Data**: Penamaan unik anti-collision (`_001`, `_002`), penulisan atomik, validasi izin tulis direktori, dan larangan menimpa berkas sumber asli.
+
+---
+
+## Technology Stack
+
+- **Bahasa & GUI**: Python `3.10.11` (64-bit), PySide6 `6.12.0`
+- **Komputasi & Citra**: NumPy `2.2.6`, SciPy `1.15.3`, scikit-image `0.25.2`, OpenCV (`opencv-python-headless==5.1.0.95`), Pillow `12.3.0`
+- **Astronomi & Media**: Astropy `6.1.7`, tifffile `2025.5.10`, rawpy `0.27.1`, PyAV (`av==17.1.0`)
+- **AI & Visualisasi**: PyTorch CPU (`2.14.1+cpu`), TorchVision (`0.29.2+cpu`), Ultralytics (`8.4.222`), Matplotlib `3.10.9`, Polars `2.0.0`
+- **Utilitas & Packaging**: psutil `7.2.2`, requests `2.34.2`, PyInstaller (mode `ONE-DIR`), Inno Setup 7
+
+---
+
+## Instalasi & Penggunaan
+
+### Menjalankan dari Source Code (Windows 10/11 64-bit)
+
+1. Siapkan virtual environment Python `3.10.11` (64-bit) di `.venv` dan pasang dependensi:
    ```bat
-   .venv\Scripts\python.exe -m pip install -r requirements.txt
+   .venv\Scripts\python.exe -m pip install -r requirements-runtime.txt
    ```
-2. Jalankan aplikasi melalui peluncur Windows atau modul Python:
+   *(Untuk kebutuhan pengujian, gunakan `requirements.txt` yang menyertakan `pytest`.)*
+2. Jalankan aplikasi:
    ```bat
    run_hilalone.bat
    ```
-   atau:
+   atau melalui PowerShell:
    ```powershell
    $env:PYTHONPATH="src"
    .venv\Scripts\python.exe -m hilalone.main
    ```
 
----
-
-## Menjalankan Pengujian Otomatis
+### Menjalankan Pengujian Otomatis
 
 ```powershell
 $env:QT_QPA_PLATFORM="offscreen"
 .venv\Scripts\pytest
 ```
 
----
+### Menggunakan Versi Executable & Installer
 
-## Build Distribusi Windows (`.exe`)
-
-Pastikan dependensi build terpasang di `.venv` (`requirements-build.txt`), lalu jalankan:
-
-```bat
-build_windows.bat
-```
-
-Hasil build `ONE-DIR` tersedia di `dist\HILALONE\HILALONE.exe` (serta peluncur `HILALONE_Diagnostic.bat` untuk mode diagnostik/console).
-
-Untuk membuat Windows Installer (`release\HILALONE_Setup.exe`) menggunakan **Inno Setup 7** setelah `dist\HILALONE` siap:
-
-```bat
-build_installer.bat
-```
-
-Dokumentasi lengkap proses build, uji distribusi bersih, dan pembuatan installer Inno Setup 7 ([HILALONE.iss](HILALONE.iss)) dapat dibaca di [BUILD_README.md](BUILD_README.md).
+- Hasil build PyInstaller (`ONE-DIR`) berada di `dist\HILALONE\HILALONE.exe` (dibangun lewat `build_windows.bat`).
+- Installer Windows (`release\HILALONE_Setup_v1.2.0.exe`) dibangun lewat `build_installer.bat` menggunakan Inno Setup 7 (`HILALONE.iss`).
+- Konfigurasi preferensi dan fallback log diagnostik pengguna disimpan di `%LOCALAPPDATA%\HILALONE\`.
 
 ---
 
-## Dokumentasi Terkait
+## Keterbatasan
 
-- [AGENTS.md](AGENTS.md) — Aturan tetap arsitektur dan batasan ilmiah MVP 1.0
-- [docs/project_overview.md](docs/project_overview.md) — Arsitektur teknis dan alur pipeline
-- [docs/software_requirements.md](docs/software_requirements.md) — Spesifikasi kebutuhan fungsional & non-fungsional
-- [docs/development_roadmap.md](docs/development_roadmap.md) — Tahapan pengembangan MVP 1.0
-- [docs/HILALONE_MVP1_QUALITY_AUDIT.md](docs/HILALONE_MVP1_QUALITY_AUDIT.md) — Audit kualitas dan validasi ilmiah
-- [docs/HILALONE_LOGGING_AUDIT.md](docs/HILALONE_LOGGING_AUDIT.md) — Audit sistem logging & rancangan arsitektur Console Log
-- [docs/HILALONE_LOGGING_STANDARD.md](docs/HILALONE_LOGGING_STANDARD.md) — Standar format Scientific Processing Log & Console System
-- [docs/HILALONE_PROCESSING_REPORT_STANDARD.md](docs/HILALONE_PROCESSING_REPORT_STANDARD.md) — Standar Scientific Processing Timeline & Report Schema v2.0
-- [docs/update_and_release_guide.md](docs/update_and_release_guide.md) — Arsitektur sistem pembaruan desktop & checklist rilis developer
-- [BUILD_README.md](BUILD_README.md) — Panduan build executable Windows dan installer
+- **Ketergantungan Kualitas Citra**: Hasil ekstraksi latar, segmentasi Phase 2, dan *fitting* geometri Phase 3 sangat bergantung pada kondisi kontras langit, eksposur, dan ketajaman data pengamatan.
+- **Batasan Deteksi AHD**: Fitur AHD berstatus **ALPHA** dan tidak dapat dijadikan bukti tunggal terlihatnya hilal secara syar'i maupun astronomis.
+- **Tanpa Alignment Otomatis**: Stacking tidak melakukan *image registration* atau *warping* geometris; frame yang bergeser besar atau tidak kompatibel harus ditinjau pengguna.
+- **Kalibrasi Terbatas**: Hanya mendukung kalibrasi Flat-Field opsional (belum menyertakan dark/bias calibration).
+- **Ekspor Sebagian Modul**: Ekspor langsung file kurva dari jendela Curves dan ekspor CSV/JSON langsung dari dialog Metadata Inspector belum tersedia pada antarmuka saat ini.
+
+---
+
+## Status Proyek
+
+| Komponen | Status |
+|---|---|
+| Input & Sequence Manager, Image Viewer, Theme (Dark & Night Vision Red) | **Implemented** |
+| Automated Processing (`BASIC` workflow), Flat Calibration, Mean Stacking, Background & Stretch | **Implemented** |
+| Histogram, Curves Adjustment, Metadata Inspector, Scientific Log & Unified Source Storage | **Implemented** |
+| Quantitative Hilal Analysis (Phase 1–3) | **Implemented** (terverifikasi uji sintetis; uji lapangan lanjutan berjalan) |
+| Automatic Hilal Detection (AHD — YOLO11n Exp 3) | **Under Development (ALPHA)** |
+| Ekspor file langsung di Curves & Metadata Inspector, serta kalibrasi Dark/Bias | **Planned** |
+
+---
+
+## Author & Lisensi
+
+- **Pengembang**: HILALONE Project (`Copyright (c) 2026 HILALONE Project`)
+- **Repositori Resmi**: https://github.com/akuirulanam5-prog/HILALONE
+- **Dokumen Terkait**: [AGENTS.md](AGENTS.md), [docs/PRODUCT_AUDIT.md](docs/PRODUCT_AUDIT.md), [BUILD_README.md](BUILD_README.md)

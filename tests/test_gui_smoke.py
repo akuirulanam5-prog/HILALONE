@@ -38,7 +38,7 @@ def test_window_basic_properties(window: MainWindow) -> None:
     assert (window.width(), window.height()) == (1366, 768)
     assert window.console_panel.isHidden()
     ratio = window.info_panel.width() / float(window.width())
-    assert 0.29 <= ratio <= 0.34
+    assert 0.26 <= ratio <= 0.34
 
 
 def test_initial_state_is_empty(window: MainWindow) -> None:

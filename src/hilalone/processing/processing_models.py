@@ -16,10 +16,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import numpy as np
 from PySide6.QtGui import QImage
+
+if TYPE_CHECKING:
+    import numpy as np
 
 from hilalone.processing.stacking.models import (
     FlatCalibrationReport,
@@ -108,6 +110,8 @@ class ProtectedRegionROI:
 
     def build_mask(self, height: int, width: int) -> np.ndarray:
         """Membangun mask boolean 2D ``(height, width)`` di mana ``True`` berarti terlindungi."""
+        import numpy as np
+
         mask = np.zeros((height, width), dtype=bool)
         if height <= 0 or width <= 0:
             return mask

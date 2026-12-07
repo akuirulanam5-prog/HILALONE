@@ -54,6 +54,7 @@ from PySide6.QtWidgets import (
 )
 
 from hilalone.gui.icons import create_themed_vector_icon, create_vector_icon
+from hilalone.gui.theme.main_processing_tokens import get_theme_tokens
 
 
 class HistogramCanvas(QWidget):
@@ -84,6 +85,7 @@ class HistogramCanvas(QWidget):
         self._last_mouse_pos: QPointF | None = None
         self._hover_x: float | None = None
         self._hover_y: float | None = None
+        self._is_night_vision: bool = False
 
     def set_data(
         self,
@@ -119,56 +121,79 @@ class HistogramCanvas(QWidget):
         if not np.any(finite_mask):
             return
 
-        is_rgb = (work.ndim == 3 and work.shape[2] == 3)
+        is_rgb = (work.ndim == 3 and work.shape[2] >= 3)
 
-        # Rentang hitung
+        # Rentang hitung (untuk RGBA gunakan 3 kanal warna RGB saja agar alpha tidak mendistorsi)
+        rgb_work = work[..., :3] if is_rgb else work
+        rgb_finite = np.isfinite(rgb_work)
+        if not np.any(rgb_finite):
+            return
+
         if self._custom_range is not None:
             r_min, r_max = self._custom_range
         else:
-            r_min = float(np.min(work[finite_mask]))
-            r_max = float(np.max(work[finite_mask]))
+            r_min = float(np.min(rgb_work[rgb_finite]))
+            r_max = float(np.max(rgb_work[rgb_finite]))
 
         if math.isclose(r_min, r_max, abs_tol=1e-7):
             r_max = r_min + 1.0
 
         hist_range = (r_min, r_max)
 
-        channels_to_calc = [0, 1, 2] if is_rgb else [0]
-        for c in channels_to_calc:
-            plane = work[..., c] if is_rgb else work
-            plane_finite = plane[np.isfinite(plane)]
-            if plane_finite.size == 0:
-                continue
+        if is_rgb:
+            for c in (0, 1, 2):
+                plane = rgb_work[..., c]
+                plane_finite = plane[np.isfinite(plane)]
+                if plane_finite.size == 0:
+                    continue
+                counts, edges = np.histogram(plane_finite, bins=self._bins, range=hist_range)
+                centers = 0.5 * (edges[:-1] + edges[1:])
+                max_c = float(np.max(counts)) if counts.size > 0 else 1.0
+                self._hist_cache[c] = (counts, edges, centers, max_c)
 
+            # Indeks 3: Rata-rata gabungan RGB (kurva netral)
+            mean_plane = np.mean(rgb_work, axis=2)
+            mean_finite = mean_plane[np.isfinite(mean_plane)]
+            if mean_finite.size > 0:
+                counts, edges = np.histogram(mean_finite, bins=self._bins, range=hist_range)
+                centers = 0.5 * (edges[:-1] + edges[1:])
+                max_c = float(np.max(counts)) if counts.size > 0 else 1.0
+                self._hist_cache[3] = (counts, edges, centers, max_c)
+        else:
+            plane_finite = rgb_work[rgb_finite]
             counts, edges = np.histogram(plane_finite, bins=self._bins, range=hist_range)
             centers = 0.5 * (edges[:-1] + edges[1:])
             max_c = float(np.max(counts)) if counts.size > 0 else 1.0
-            self._hist_cache[c] = (counts, edges, centers, max_c)
+            self._hist_cache[0] = (counts, edges, centers, max_c)
 
     def paintEvent(self, event: Any) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
         w, h = self.width(), self.height()
+        is_nv = bool(self._is_night_vision)
+        tokens = get_theme_tokens(is_nv)
+
         # Latar belakang kanvas grafik
         bg_rect = QRectF(0, 0, w, h)
-        painter.fillRect(bg_rect, QColor(10, 15, 26))
+        painter.fillRect(bg_rect, QColor(tokens.bg_canvas))
 
-        # Margin area plot
-        margin_left = 65
-        margin_bottom = 35
-        margin_top = 20
-        margin_right = 20
+        # Margin area plot (lebih hemat ruang untuk panel dock)
+        margin_left = 56
+        margin_bottom = 28
+        margin_top = 14
+        margin_right = 16
 
         plot_w = max(10, w - margin_left - margin_right)
         plot_h = max(10, h - margin_top - margin_bottom)
         plot_rect = QRectF(margin_left, margin_top, plot_w, plot_h)
 
         # Gambar bingkai dan garis grid
-        painter.setPen(QPen(QColor(30, 42, 69), 1))
+        painter.setPen(QPen(QColor(tokens.border_subtle), 1))
+        painter.setBrush(QColor(tokens.bg_panel))
         painter.drawRect(plot_rect)
 
-        grid_pen = QPen(QColor(22, 33, 56), 1, Qt.PenStyle.DashLine)
+        grid_pen = QPen(QColor(tokens.chart_grid), 1, Qt.PenStyle.DashLine)
         painter.setPen(grid_pen)
         for gy in range(1, 5):
             yy = margin_top + (plot_h * gy / 5)
@@ -178,7 +203,7 @@ class HistogramCanvas(QWidget):
             painter.drawLine(QPointF(xx, margin_top), QPointF(xx, margin_top + plot_h))
 
         if not self._hist_cache:
-            painter.setPen(QColor(100, 116, 139))
+            painter.setPen(QColor(tokens.text_muted))
             painter.drawText(plot_rect, Qt.AlignmentFlag.AlignCenter, "Tidak ada data citra")
             return
 
@@ -196,51 +221,61 @@ class HistogramCanvas(QWidget):
             max_y_global = 1.0
 
         # Label Sumbu Y
-        painter.setPen(QColor(148, 163, 184))
+        painter.setPen(QColor(tokens.text_muted))
         font = QFont("Segoe UI", 8)
         painter.setFont(font)
         y_label_top = f"{int(10**max_y_global - 1):,}" if self._is_log_scale else f"{int(max_y_global):,}"
-        painter.drawText(QRectF(4, margin_top - 6, margin_left - 10, 16), Qt.AlignmentFlag.AlignRight, y_label_top)
-        painter.drawText(QRectF(4, margin_top + plot_h - 10, margin_left - 10, 16), Qt.AlignmentFlag.AlignRight, "0")
+        painter.drawText(QRectF(2, margin_top - 6, margin_left - 8, 16), Qt.AlignmentFlag.AlignRight, y_label_top)
+        painter.drawText(QRectF(2, margin_top + plot_h - 10, margin_left - 8, 16), Qt.AlignmentFlag.AlignRight, "0")
 
         # Label Sumbu X (Min dan Max rentang)
         sample_edges = next(iter(self._hist_cache.values()))[1]
         x_min_val, x_max_val = float(sample_edges[0]), float(sample_edges[-1])
         painter.drawText(
-            QRectF(margin_left, margin_top + plot_h + 6, 90, 18),
+            QRectF(margin_left, margin_top + plot_h + 4, 80, 16),
             Qt.AlignmentFlag.AlignLeft,
             f"{x_min_val:.2f}",
         )
         painter.drawText(
-            QRectF(margin_left + plot_w - 90, margin_top + plot_h + 6, 90, 18),
+            QRectF(margin_left + plot_w - 80, margin_top + plot_h + 4, 80, 16),
             Qt.AlignmentFlag.AlignRight,
             f"{x_max_val:.2f}",
         )
         # Judul Sumbu
         scale_tag = "Log(Piksel + 1)" if self._is_log_scale else "Jumlah Piksel"
         painter.drawText(
-            QRectF(margin_left + (plot_w / 2) - 100, margin_top + plot_h + 6, 200, 18),
+            QRectF(margin_left + (plot_w / 2) - 100, margin_top + plot_h + 4, 200, 16),
             Qt.AlignmentFlag.AlignCenter,
-            f"Nilai Intensitas (Sumbu X) — [{scale_tag}]",
+            f"Intensitas — [{scale_tag}]",
         )
 
-        # Warna kanal
-        colors = {
-            0: (QColor(239, 68, 68, 180), QColor(239, 68, 68, 60)),     # Red
-            1: (QColor(34, 197, 94, 180), QColor(34, 197, 94, 60)),     # Green
-            2: (QColor(59, 130, 246, 180), QColor(59, 130, 246, 60)),   # Blue
-        }
-        is_nv = getattr(self.parent(), "_is_night_vision", False) if self.parent() is not None else False
+        # Warna kanal:
+        # - Standard Dark: Merah, Hijau, Biru cerah + Rata-rata Netral (abu-putih)
+        # - Night Vision Red: Merah gelap, Hijau gelap redup, Biru gelap redup + Rata-rata Netral merah-redup
         if is_nv:
-            mono_color = (QColor(239, 68, 68, 220), QColor(239, 68, 68, 70))
+            colors = {
+                0: (QColor(220, 38, 38, 225), QColor(185, 28, 28, 55), Qt.PenStyle.SolidLine),      # Dark Red
+                1: (QColor(21, 128, 61, 215), QColor(22, 101, 52, 50), Qt.PenStyle.SolidLine),      # Dark Green
+                2: (QColor(29, 78, 216, 215), QColor(30, 58, 138, 50), Qt.PenStyle.SolidLine),      # Dark Blue
+                3: (QColor(214, 158, 158, 210), QColor(180, 120, 120, 35), Qt.PenStyle.SolidLine),  # Neutral Avg (NV)
+            }
+            mono_color = (QColor(tokens.chart_primary), QColor(239, 68, 68, 65), Qt.PenStyle.SolidLine)
         else:
-            mono_color = (QColor(56, 189, 248, 220), QColor(56, 189, 248, 70))
+            colors = {
+                0: (QColor(239, 68, 68, 200), QColor(239, 68, 68, 55), Qt.PenStyle.SolidLine),      # Red
+                1: (QColor(34, 197, 94, 200), QColor(34, 197, 94, 55), Qt.PenStyle.SolidLine),      # Green
+                2: (QColor(59, 130, 246, 200), QColor(59, 130, 246, 55), Qt.PenStyle.SolidLine),    # Blue
+                3: (QColor(226, 232, 240, 225), QColor(203, 213, 225, 42), Qt.PenStyle.SolidLine),  # Neutral Avg
+            }
+            mono_color = (QColor(tokens.chart_primary), QColor(56, 189, 248, 65), Qt.PenStyle.SolidLine)
 
         # Tentukan kanal mana yang dirender
-        is_rgb = len(self._hist_cache) > 1
+        is_rgb = (0 in self._hist_cache and 1 in self._hist_cache and 2 in self._hist_cache)
         channels_to_draw = []
         if is_rgb:
-            if self._channel_mode in ("AUTO", "RGB_OVERLAY"):
+            if self._channel_mode in ("AUTO", "RGB_MEAN"):
+                channels_to_draw = [0, 1, 2, 3]
+            elif self._channel_mode == "RGB_OVERLAY":
                 channels_to_draw = [0, 1, 2]
             elif self._channel_mode == "RED":
                 channels_to_draw = [0]
@@ -248,8 +283,10 @@ class HistogramCanvas(QWidget):
                 channels_to_draw = [1]
             elif self._channel_mode == "BLUE":
                 channels_to_draw = [2]
+            elif self._channel_mode == "GRAY":
+                channels_to_draw = [3]
             else:
-                channels_to_draw = [0, 1, 2]
+                channels_to_draw = [0, 1, 2, 3]
         else:
             channels_to_draw = [0]
 
@@ -262,7 +299,7 @@ class HistogramCanvas(QWidget):
             if nb == 0:
                 continue
 
-            pen_col, brush_col = colors.get(c_idx, mono_color) if is_rgb else mono_color
+            pen_col, brush_col, pen_style = colors.get(c_idx, mono_color) if is_rgb else mono_color
 
             path = QPainterPath()
             path.moveTo(margin_left, margin_top + plot_h)
@@ -274,11 +311,7 @@ class HistogramCanvas(QWidget):
 
                 px = margin_left + (b_idx / (nb - 1 if nb > 1 else 1)) * plot_w
                 py = margin_top + plot_h - (y_norm * plot_h)
-
-                if b_idx == 0:
-                    path.lineTo(px, py)
-                else:
-                    path.lineTo(px, py)
+                path.lineTo(px, py)
 
             if self._is_filled:
                 path.lineTo(margin_left + plot_w, margin_top + plot_h)
@@ -287,12 +320,13 @@ class HistogramCanvas(QWidget):
             else:
                 painter.setBrush(Qt.BrushStyle.NoBrush)
 
-            painter.setPen(QPen(pen_col, 1.5))
+            painter.setPen(QPen(pen_col, 1.5, pen_style))
             painter.drawPath(path)
 
         # Crosshair & hover reading
         if self._hover_x is not None and plot_rect.contains(self._hover_x, self._hover_y or 0):
-            painter.setPen(QPen(QColor(255, 255, 255, 120), 1, Qt.PenStyle.DashLine))
+            crosshair_col = QColor(248, 113, 113, 140) if is_nv else QColor(255, 255, 255, 120)
+            painter.setPen(QPen(crosshair_col, 1, Qt.PenStyle.DashLine))
             painter.drawLine(QPointF(self._hover_x, margin_top), QPointF(self._hover_x, margin_top + plot_h))
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -303,8 +337,8 @@ class HistogramCanvas(QWidget):
 
         # Hitung estimasi nilai piksel & count di bawah kursor
         w, h = self.width(), self.height()
-        margin_left, margin_top = 65, 20
-        plot_w = max(10, w - margin_left - 20)
+        margin_left, margin_top = 56, 14
+        plot_w = max(10, w - margin_left - 16)
 
         if self._hist_cache and (margin_left <= pos.x() <= margin_left + plot_w):
             frac = (pos.x() - margin_left) / plot_w
@@ -313,10 +347,12 @@ class HistogramCanvas(QWidget):
             curr_val = x_min_val + frac * (x_max_val - x_min_val)
 
             counts_info = []
+            c_names = {0: "R", 1: "G", 2: "B", 3: "Avg"}
+            is_rgb_cache = (0 in self._hist_cache and 1 in self._hist_cache and 2 in self._hist_cache)
             for c_idx, (counts, edges, centers, _) in self._hist_cache.items():
                 bin_idx = int(np.clip(frac * len(counts), 0, len(counts) - 1))
                 c_cnt = int(counts[bin_idx])
-                c_name = ["R", "G", "B"][c_idx] if len(self._hist_cache) > 1 else "Pixel"
+                c_name = c_names.get(c_idx, "Pixel") if is_rgb_cache else "Pixel"
                 counts_info.append(f"{c_name}:{c_cnt:,}")
 
             readout = f"Intensitas: {curr_val:.4f} | Jumlah: {', '.join(counts_info)}"
@@ -332,29 +368,31 @@ class HistogramCanvas(QWidget):
 
 
 class HistogramWindow(QDialog):
-    """Jendela analisis histogram terpisah dan mandiri untuk HILALONE."""
+    """Panel/jendela analisis histogram terpadu & ringkas untuk HILALONE."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("HILALONE — Histogram & Image Statistics")
-        self.resize(850, 560)
-        self.setMinimumSize(600, 400)
+        self.setWindowTitle("HILALONE — Histogram & Statistik")
+        self.resize(780, 480)
+        self.setMinimumSize(560, 340)
 
         self._raw_data: np.ndarray | None = None
+        self._is_night_vision: bool = bool(getattr(parent, "_is_night_vision", False)) if parent is not None else False
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(6)
 
-        # Toolbar atas kontrol histogram
+        # Toolbar atas kontrol histogram (ringkas satu baris)
         top_bar = QHBoxLayout()
-        top_bar.setSpacing(10)
+        top_bar.setSpacing(6)
 
         # Skala
         top_bar.addWidget(QLabel("Skala:"))
         self.scale_combo = QComboBox()
         self.scale_combo.addItem("Linear", False)
-        self.scale_combo.addItem("Logarithmic", True)
+        self.scale_combo.addItem("Log", True)
+        self.scale_combo.setMinimumHeight(26)
         self.scale_combo.currentIndexChanged.connect(self._refresh_canvas)
         top_bar.addWidget(self.scale_combo)
 
@@ -365,92 +403,99 @@ class HistogramWindow(QDialog):
         self.bins_combo.addItem("512", 512)
         self.bins_combo.addItem("1024", 1024)
         self.bins_combo.addItem("Custom...", -1)
+        self.bins_combo.setMinimumHeight(26)
         self.bins_combo.currentIndexChanged.connect(self._on_bins_changed)
         top_bar.addWidget(self.bins_combo)
 
         # Mode Tampilan Kanal
         top_bar.addWidget(QLabel("Kanal:"))
         self.channel_combo = QComboBox()
-        self.channel_combo.addItem("RGB Overlay", "RGB_OVERLAY")
+        self.channel_combo.addItem("RGB + Rata-rata", "RGB_MEAN")
+        self.channel_combo.addItem("RGB (R, G, B)", "RGB_OVERLAY")
+        self.channel_combo.addItem("Rata-rata (Netral)", "GRAY")
         self.channel_combo.addItem("Red", "RED")
         self.channel_combo.addItem("Green", "GREEN")
         self.channel_combo.addItem("Blue", "BLUE")
-        self.channel_combo.addItem("Grayscale / Luminance", "GRAY")
+        self.channel_combo.setMinimumHeight(26)
         self.channel_combo.currentIndexChanged.connect(self._refresh_canvas)
         top_bar.addWidget(self.channel_combo)
 
         # Filled vs Line
         top_bar.addWidget(QLabel("Gaya:"))
         self.style_combo = QComboBox()
-        self.style_combo.addItem("Filled Area", True)
-        self.style_combo.addItem("Line Curve", False)
+        self.style_combo.addItem("Filled", True)
+        self.style_combo.addItem("Line", False)
+        self.style_combo.setMinimumHeight(26)
         self.style_combo.currentIndexChanged.connect(self._refresh_canvas)
         top_bar.addWidget(self.style_combo)
 
         top_bar.addStretch(1)
 
-        # Tombol Reset View
-        self.reset_btn = QPushButton("Reset View")
+        # Tombol Reset View ringkas
+        self.reset_btn = QPushButton("Reset")
         self.reset_btn.setObjectName("secondaryButton")
+        self.reset_btn.setToolTip("Kembalikan skala, bin, kanal, dan gaya histogram ke bawaan")
+        self.reset_btn.setMinimumHeight(26)
         self.reset_btn.clicked.connect(self._on_reset_view)
         top_bar.addWidget(self.reset_btn)
 
         layout.addLayout(top_bar)
 
-        # Splitter antara Kanvas Grafik dan Panel Statistik
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        # Splitter antara Kanvas Grafik (72%) dan Panel Statistik (28%)
+        self._splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._splitter.setHandleWidth(2)
+        splitter = self._splitter
 
         # Kanvas Grafik
         canvas_container = QWidget()
         canv_layout = QVBoxLayout(canvas_container)
         canv_layout.setContentsMargins(0, 0, 0, 0)
-        canv_layout.setSpacing(4)
+        canv_layout.setSpacing(2)
 
         self.canvas = HistogramCanvas(self)
         self.canvas.hover_info_changed.connect(self._on_hover_info_changed)
         canv_layout.addWidget(self.canvas, 1)
 
-        self.hover_readout_lbl = QLabel("Arahkan mouse di atas grafik untuk melihat nilai piksel...")
+        self.hover_readout_lbl = QLabel("Arahkan kursor pada grafik untuk membaca nilai piksel.")
         self.hover_readout_lbl.setObjectName("infoKey")
-        is_nv = getattr(parent, "_is_night_vision", False)
-        readout_col = "#ef4444" if is_nv else "#38bdf8"
-        self.hover_readout_lbl.setStyleSheet(f"font-family: monospace; font-size: 8.5pt; color: {readout_col};")
         canv_layout.addWidget(self.hover_readout_lbl)
 
         splitter.addWidget(canvas_container)
 
-        # Panel Statistik di Kanan
+        # Panel Statistik di Kanan (ringkas & tabular monospaced)
         stats_widget = QWidget()
+        stats_widget.setMinimumWidth(205)
         stats_layout = QVBoxLayout(stats_widget)
-        stats_layout.setContentsMargins(10, 0, 0, 0)
-        stats_layout.setSpacing(6)
+        stats_layout.setContentsMargins(8, 0, 0, 0)
+        stats_layout.setSpacing(4)
 
-        stats_title = QLabel("STATISTIK CITRA")
+        stats_title = QLabel("STATISTIK")
         stats_title.setObjectName("sectionHeader")
         stats_layout.addWidget(stats_title)
 
         self.stats_grid = QGridLayout()
-        self.stats_grid.setHorizontalSpacing(10)
-        self.stats_grid.setVerticalSpacing(4)
+        self.stats_grid.setHorizontalSpacing(8)
+        self.stats_grid.setVerticalSpacing(2)
         self._stats_labels: dict[str, QLabel] = {}
 
         stats_rows = [
-            ("min", "Minimum:"),
-            ("max", "Maximum:"),
+            ("min", "Min:"),
+            ("max", "Max:"),
             ("mean", "Mean:"),
             ("median", "Median:"),
-            ("std", "Std Deviation:"),
-            ("total", "Total Pixels:"),
-            ("zero", "Zero Pixels:"),
-            ("sat", "Saturated Pixels:"),
-            ("p1", "Percentile 1%:"),
-            ("p99", "Percentile 99%:"),
+            ("std", "Std Dev:"),
+            ("total", "Pixels:"),
+            ("zero", "Zero px:"),
+            ("sat", "Saturated:"),
+            ("p1", "P1%:"),
+            ("p99", "P99%:"),
         ]
         for row, (k, title) in enumerate(stats_rows):
             k_lbl = QLabel(title)
             k_lbl.setObjectName("infoKey")
             v_lbl = QLabel("-")
             v_lbl.setObjectName("infoValue")
+            v_lbl.setStyleSheet("font-family: 'Consolas', 'Courier New', monospace; font-size: 8.5pt;")
             v_lbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             self.stats_grid.addWidget(k_lbl, row, 0)
             self.stats_grid.addWidget(v_lbl, row, 1)
@@ -459,25 +504,55 @@ class HistogramWindow(QDialog):
         stats_layout.addLayout(self.stats_grid)
         stats_layout.addStretch(1)
 
-        # Tombol Ekspor
-        self.export_graph_btn = QPushButton("Ekspor Grafik (PNG)...")
-        self.export_graph_btn.setObjectName("secondaryButton")
-        self.export_graph_btn.setIcon(create_themed_vector_icon("camera", night_vision=is_nv, size=14))
-        self.export_graph_btn.setIconSize(QSize(14, 14))
-        self.export_graph_btn.clicked.connect(self._export_graph_png)
-        stats_layout.addWidget(self.export_graph_btn)
+        # Tombol Ekspor ringkas dalam 1 baris
+        export_row = QHBoxLayout()
+        export_row.setSpacing(6)
 
-        self.export_data_btn = QPushButton("Ekspor Data (CSV)...")
+        self.export_graph_btn = QPushButton("PNG")
+        self.export_graph_btn.setObjectName("secondaryButton")
+        self.export_graph_btn.setToolTip("Ekspor grafik histogram ke berkas PNG")
+        self.export_graph_btn.setMinimumHeight(26)
+        self.export_graph_btn.clicked.connect(self._export_graph_png)
+        export_row.addWidget(self.export_graph_btn)
+
+        self.export_data_btn = QPushButton("CSV")
         self.export_data_btn.setObjectName("secondaryButton")
-        self.export_data_btn.setIcon(create_themed_vector_icon("download", night_vision=is_nv, size=14))
-        self.export_data_btn.setIconSize(QSize(14, 14))
+        self.export_data_btn.setToolTip("Ekspor data tabel histogram ke berkas CSV")
+        self.export_data_btn.setMinimumHeight(26)
         self.export_data_btn.clicked.connect(self._export_data_csv)
-        stats_layout.addWidget(self.export_data_btn)
+        export_row.addWidget(self.export_data_btn)
+
+        stats_layout.addLayout(export_row)
 
         splitter.addWidget(stats_widget)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(0, 72)
+        splitter.setStretchFactor(1, 28)
         layout.addWidget(splitter, 1)
+
+        self.set_night_vision(self._is_night_vision)
+
+    def set_night_vision(self, is_night_vision: bool) -> None:
+        """Menyelaraskan seluruh warna kanvas, readout, dan ikon dengan mode tema aktif."""
+        self._is_night_vision = bool(is_night_vision)
+        self.canvas._is_night_vision = self._is_night_vision
+        tokens = get_theme_tokens(self._is_night_vision)
+        self._splitter.setStyleSheet(f"QSplitter::handle {{ background-color: {tokens.border_subtle}; }}")
+        self.hover_readout_lbl.setStyleSheet(
+            f"font-family: 'Consolas', 'Courier New', monospace; font-size: 8.5pt; color: {tokens.accent};"
+        )
+        self.export_graph_btn.setIcon(
+            create_themed_vector_icon("camera", night_vision=self._is_night_vision, size=14)
+        )
+        self.export_graph_btn.setIconSize(QSize(14, 14))
+        self.export_data_btn.setIcon(
+            create_themed_vector_icon("download", night_vision=self._is_night_vision, size=14)
+        )
+        self.export_data_btn.setIconSize(QSize(14, 14))
+        self.reset_btn.setIcon(
+            create_themed_vector_icon("refresh-cw", night_vision=self._is_night_vision, size=13)
+        )
+        self.reset_btn.setIconSize(QSize(13, 13))
+        self.canvas.update()
 
     def set_image_data(self, scientific_data: np.ndarray | None, title: str = "") -> None:
         """Memuat data array ilmiah citra asli dan memperbarui grafik & statistik."""
@@ -571,7 +646,27 @@ class HistogramWindow(QDialog):
             self.hover_readout_lbl.setText("Arahkan mouse di atas grafik untuk melihat nilai piksel...")
 
     def _on_reset_view(self) -> None:
+        """Mengembalikan seluruh pengaturan histogram (skala, bins, kanal, gaya) ke nilai bawaan."""
+        self.scale_combo.blockSignals(True)
+        self.bins_combo.blockSignals(True)
+        self.channel_combo.blockSignals(True)
+        self.style_combo.blockSignals(True)
+        try:
+            self.scale_combo.setCurrentIndex(0)
+            self.bins_combo.setCurrentIndex(0)
+            self.channel_combo.setCurrentIndex(0)
+            self.style_combo.setCurrentIndex(0)
+        finally:
+            self.scale_combo.blockSignals(False)
+            self.bins_combo.blockSignals(False)
+            self.channel_combo.blockSignals(False)
+            self.style_combo.blockSignals(False)
+
+        self.canvas._bins = 256
         self.canvas.reset_view()
+        self._refresh_canvas()
+        self._compute_statistics()
+        self.hover_readout_lbl.setText("Tampilan histogram direset (Linear, 256 bins, RGB, Filled).")
 
     def export_chart_png(self, target_path: Path | str) -> bool:
         """Mengekspor kanvas grafik histogram ke berkas gambar PNG."""
@@ -585,31 +680,38 @@ class HistogramWindow(QDialog):
             return False
         path = Path(target_path)
         try:
-            with open(path, "w", newline="", encoding="utf-8") as f:
-                writer = csv.writer(f)
-                headers = ["Bin_Index", "Bin_Left_Edge", "Bin_Center", "Bin_Right_Edge"]
-                channels = sorted(self.canvas._hist_cache.keys())
+            import io
+            from hilalone.core.storage import atomic_write_text
+
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            headers = ["Bin_Index", "Bin_Left_Edge", "Bin_Center", "Bin_Right_Edge"]
+            channels = sorted(self.canvas._hist_cache.keys())
+            for c in channels:
+                c_name = ["Red", "Green", "Blue"][c] if len(channels) > 1 else "Pixel_Count"
+                headers.append(f"Count_{c_name}")
+            writer.writerow(headers)
+
+            nb = len(next(iter(self.canvas._hist_cache.values()))[0])
+            sample_edges = next(iter(self.canvas._hist_cache.values()))[1]
+            sample_centers = next(iter(self.canvas._hist_cache.values()))[2]
+
+            for i in range(nb):
+                row = [i, f"{sample_edges[i]:.6f}", f"{sample_centers[i]:.6f}", f"{sample_edges[i+1]:.6f}"]
                 for c in channels:
-                    c_name = ["Red", "Green", "Blue"][c] if len(channels) > 1 else "Pixel_Count"
-                    headers.append(f"Count_{c_name}")
-                writer.writerow(headers)
-
-                nb = len(next(iter(self.canvas._hist_cache.values()))[0])
-                sample_edges = next(iter(self.canvas._hist_cache.values()))[1]
-                sample_centers = next(iter(self.canvas._hist_cache.values()))[2]
-
-                for i in range(nb):
-                    row = [i, f"{sample_edges[i]:.6f}", f"{sample_centers[i]:.6f}", f"{sample_edges[i+1]:.6f}"]
-                    for c in channels:
-                        row.append(int(self.canvas._hist_cache[c][0][i]))
-                    writer.writerow(row)
+                    row.append(int(self.canvas._hist_cache[c][0][i]))
+                writer.writerow(row)
+            atomic_write_text(path, buf.getvalue(), allow_overwrite=True)
             return True
         except Exception:
             return False
 
     def _export_graph_png(self) -> None:
+        from hilalone.core.storage import get_source_directory_manager
+
+        default_path = get_source_directory_manager().get_export_path("histogram", "png")
         path, _ = QFileDialog.getSaveFileName(
-            self, "Ekspor Grafik Histogram", "HILALONE_histogram.png", "PNG Image (*.png)"
+            self, "Ekspor Grafik Histogram", str(default_path), "PNG Image (*.png)"
         )
         if not path:
             return
@@ -623,8 +725,11 @@ class HistogramWindow(QDialog):
             QMessageBox.warning(self, "Data Kosong", "Tidak ada data histogram untuk diekspor.")
             return
 
+        from hilalone.core.storage import get_source_directory_manager
+
+        default_path = get_source_directory_manager().get_export_path("histogram_data", "csv")
         path, _ = QFileDialog.getSaveFileName(
-            self, "Ekspor Data Histogram", "HILALONE_histogram_data.csv", "CSV File (*.csv)"
+            self, "Ekspor Data Histogram", str(default_path), "CSV File (*.csv)"
         )
         if not path:
             return

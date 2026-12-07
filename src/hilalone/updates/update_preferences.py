@@ -15,7 +15,6 @@ from PySide6.QtCore import QSettings
 
 from hilalone import __version__
 from hilalone.gui.resources import get_user_config_path
-from hilalone.updates.github_updater import is_frozen_app
 from hilalone.updates.version import parse_version
 
 AUTO_UPDATE_STARTUP_DELAY_MS = 10_000
@@ -127,7 +126,12 @@ def should_run_automatic_check(
     - Tidak berjalan bila ``auto_update_check_enabled`` bernilai False.
     - Maksimal 1 kali setiap 24 jam sejak ``last_update_check``.
     """
-    frozen = is_frozen_app() if is_frozen is None else bool(is_frozen)
+    if is_frozen is None:
+        from hilalone.updates.github_updater import is_frozen_app
+
+        frozen = is_frozen_app()
+    else:
+        frozen = bool(is_frozen)
     if not frozen:
         return False
     if not prefs.auto_update_check_enabled:

@@ -28,9 +28,8 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 if TYPE_CHECKING:
+    import numpy as np
     from hilalone.input_manager.image_reader import ImageInfo
 
 
@@ -147,6 +146,8 @@ def to_controlled_float32(scientific_data: np.ndarray, normalize_integers: bool 
         ``normalize_integers=False``, nilai dikonversi langsung ke ``np.float32``
         tanpa mengubah skala.
     """
+    import numpy as np
+
     dtype = scientific_data.dtype
     if normalize_integers and np.issubdtype(dtype, np.unsignedinteger):
         max_val = float(np.iinfo(dtype).max)

@@ -14,6 +14,19 @@ export function HeroSection() {
     <section id="beranda" className="hero">
       <div className="container">
         <div className="hero-frame">
+          <svg
+            className="hero-crescent-arc"
+            viewBox="0 0 260 260"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              className="hero-crescent-arc__path"
+              d="M210 42 A112 112 0 1 0 210 218 A88 88 0 1 1 210 42 Z"
+              stroke="currentColor"
+              strokeWidth="1.25"
+            />
+          </svg>
           <div className="hero__grid">
             <div className="hero__copy">
               <div className="hero__meta">
@@ -24,13 +37,13 @@ export function HeroSection() {
               </div>
 
               <h1 id="konten-judul" className="hero__title" tabIndex={-1}>
-                Pengolahan Citra Astronomi untuk{" "}
-                <span className="hero__title-accent">Observasi Hilal</span>
+                See the Crescent.{" "}
+                <span className="hero__title-accent">Measure the Evidence.</span>
               </h1>
 
               <p className="hero__desc">
-                Perangkat lunak desktop Windows untuk tim rukyat, peneliti, dan mahasiswa falak guna
-                membaca, memvalidasi, menumpuk, dan mengekspor citra pengamatan secara terstruktur.
+                HILALONE mengintegrasikan pengolahan citra, deteksi kandidat hilal, dan analisis
+                kuantitatif dalam satu perangkat lunak desktop Windows yang deterministik.
               </p>
 
               <blockquote className="hero__philosophy">
@@ -40,11 +53,11 @@ export function HeroSection() {
               <div className="hero__actions">
                 <a href="#unduh" className="btn btn--primary">
                   <Download size={18} aria-hidden="true" />
-                  <span>Unduh HILALONE v{siteConfig.version}</span>
+                  <span>Download for Windows (v{siteConfig.version})</span>
                 </a>
-                <a href="#fitur" className="btn btn--navy-outline">
+                <a href="#kuantitatif" className="btn btn--navy-outline">
                   <Compass size={18} aria-hidden="true" />
-                  <span>Lihat Fitur &amp; Antarmuka</span>
+                  <span>Explore Quantitative Analysis</span>
                 </a>
               </div>
 
@@ -64,7 +77,6 @@ export function HeroSection() {
           </div>
         </div>
 
-        {/* Strip 3 pilar inti di bawah hero (Blok 1 referensi layout) */}
         <ul className="hero-pillars" aria-label="Pilar utama desain ilmiah">
           {HERO_PILLARS.map((pillar) => {
             const IconComp = PILLAR_ICONS[pillar.id];

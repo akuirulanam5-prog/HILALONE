@@ -7,7 +7,7 @@ serta mendukung tema Standard Dark dan Night Vision Red.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QUrl
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -30,6 +30,8 @@ SCIENTIFIC_TAGLINE = "Enhance the Signal, Never Invent the Signal"
 
 class AboutDialog(QDialog):
     """Jendela informasi resmi tentang aplikasi HILALONE."""
+
+    check_updates_requested = Signal()
 
     def __init__(
         self,
@@ -65,7 +67,7 @@ class AboutDialog(QDialog):
 
         self.name_label = QLabel(APP_NAME)
         self.subtitle_label = QLabel(APP_SUBTITLE)
-        self.version_label = QLabel(f"Versi {__version__}")
+        self.version_label = QLabel(f"Versi {__version__} · Channel: Stable")
         self.tagline_label = QLabel(f'"{SCIENTIFIC_TAGLINE}"')
         self.tagline_label.setWordWrap(True)
 
@@ -95,11 +97,11 @@ class AboutDialog(QDialog):
 
         self.whats_new_title_label = QLabel(f"Apa yang Baru di v{__version__}")
         self.whats_new_body_label = QLabel(
-            "• Scientific Processing Timeline & Report Schema v2.0 (*_processing_report.json) dengan rekam jejak kronologis dari Open Image hingga foto tersimpan.\n"
-            "• Pencatatan User Interaction Timeline, Workflow Idle Interval, Save Transaction (durasi dialog vs tulis disk), serta deduplikasi sumber Video/SER.\n"
-            "• Tipografi Ringkasan Tiga Kolom Sejajar (format_aligned_summary): tanda titik dua (:) sejajar vertikal di 5 bagian utama & line-wrapping rapi.\n"
-            "• Console Log Ilmiah dengan mode Detail Normal/Verbose/Debug, format durasi '0.00 s', & ekspor otomatis ke folder sumber citra.\n"
-            "• Sistem Pembaruan Otomatis (GitHub Releases + verifikasi SHA-256) & aset branding resmi."
+            "• Quantitative Hilal Analysis Phase 1–3 (Fotometri & SNR, Segmentasi & Morfometri, Circle/Ellipse Fitting & Kelengkungan).\n"
+            "• Automatic Hilal Detection (AHD ALPHA — YOLO11n Exp 3, Standard & Deep Scan TTA, lazy-loaded).\n"
+            "• Unified Source-Based Output Directory: seluruh hasil ekspor & session log otomatis diarahkan ke folder sumber aktif.\n"
+            "• Workflow pemrosesan utama disederhanakan ke BASIC dengan kalibrasi Flat-Field universal terpadu.\n"
+            "• Optimasi startup cepat, sinkronisasi title bar Windows DWM, dan pembaruan otomatis GitHub Releases (SHA-256)."
         )
         self.whats_new_body_label.setWordWrap(True)
         whats_new_layout.addWidget(self.whats_new_title_label)
@@ -139,6 +141,11 @@ class AboutDialog(QDialog):
         self.copyright_label = QLabel("Copyright © 2026 HILALONE Project")
         footer_row.addWidget(self.copyright_label, 1, Qt.AlignmentFlag.AlignVCenter)
 
+        self.check_updates_button = QPushButton("Check for Updates")
+        self.check_updates_button.setObjectName("secondaryButton")
+        self.check_updates_button.clicked.connect(self._on_check_updates_clicked)
+        footer_row.addWidget(self.check_updates_button, 0)
+
         self.close_button = QPushButton("Tutup")
         self.close_button.setObjectName("secondaryButton")
         self.close_button.setDefault(True)
@@ -147,6 +154,10 @@ class AboutDialog(QDialog):
 
         root.addLayout(footer_row)
         self.apply_theme(self._is_night_vision)
+
+    def _on_check_updates_clicked(self) -> None:
+        """Memicu pemeriksaan pembaruan melalui layanan update utama aplikasi."""
+        self.check_updates_requested.emit()
 
     @staticmethod
     def _open_external_url(url_text: str) -> None:

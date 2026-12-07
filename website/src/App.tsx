@@ -6,6 +6,7 @@ import { FeaturesSection } from "./sections/FeaturesSection";
 import { Footer } from "./sections/Footer";
 import { HeroSection } from "./sections/HeroSection";
 import { PreviewGallerySection } from "./sections/PreviewGallerySection";
+import { QuantitativeSection } from "./sections/QuantitativeSection";
 import { RoadmapSection } from "./sections/RoadmapSection";
 import { ScientificIntegritySection } from "./sections/ScientificIntegritySection";
 import { SpecificationsSection } from "./sections/SpecificationsSection";
@@ -21,6 +22,7 @@ export function App() {
       <main id="konten-utama">
         <HeroSection />
         <FeaturesSection />
+        <QuantitativeSection />
         <WorkflowSection />
         <PreviewGallerySection />
         <AboutSection />

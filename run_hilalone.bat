@@ -7,6 +7,7 @@ rem  Cara pakai: klik ganda berkas ini, atau jalankan dari cmd.
 rem ===========================================================
 setlocal
 set "ROOT=%~dp0"
+set "PYTHONW_EXE=%ROOT%.venv\Scripts\pythonw.exe"
 set "PYTHON_EXE=%ROOT%.venv\Scripts\python.exe"
 
 if not exist "%PYTHON_EXE%" (
@@ -19,6 +20,10 @@ if not exist "%PYTHON_EXE%" (
 
 set "PYTHONPATH=%ROOT%src"
 cd /d "%ROOT%"
+if exist "%PYTHONW_EXE%" (
+    start "" /D "%ROOT%" "%PYTHONW_EXE%" -m hilalone.main
+    exit /b 0
+)
 "%PYTHON_EXE%" -m hilalone.main
 set "EXIT_CODE=%ERRORLEVEL%"
 

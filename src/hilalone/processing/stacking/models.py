@@ -15,9 +15,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import numpy as np
 from PySide6.QtGui import QImage
+
+if TYPE_CHECKING:
+    import numpy as np
 
 
 class StackingError(Exception):
@@ -311,4 +314,6 @@ class StackingResult:
     @property
     def total_rejected_pixel_samples(self) -> int:
         """Jumlah total sampel piksel yang ditolak oleh outlier rejection di seluruh citra."""
+        import numpy as np
+
         return int(np.sum(self.rejection_map, dtype=np.int64))

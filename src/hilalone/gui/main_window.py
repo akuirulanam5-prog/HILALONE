@@ -13,8 +13,9 @@ import logging
 from pathlib import Path
 import math
 import os
+import sys
 import time
-from typing import Any, Callable, Iterable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 from PySide6.QtCore import QEventLoop, QSettings, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QAction, QDesktopServices, QPixmap, QTransform
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDockWidget,
     QFileDialog,
     QFrame,
     QGridLayout,
@@ -38,18 +40,33 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSplitter,
+    QTabWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
-import numpy as np
-
 from hilalone import APP_NAME, APP_SUBTITLE, __version__
+from hilalone.ahd.cache import AhdCacheKey, AhdInferenceCache
+from hilalone.ahd.models import (
+    AHD_ALPHA_DISCLAIMER,
+    AHD_CONFIDENCE_PRESETS,
+    AHD_SCAN_MODE_DEEP,
+    AHD_SCAN_MODE_DEEP_FULL,
+    AHD_SCAN_MODE_PRESETS,
+    AHD_SCAN_MODE_STANDARD,
+    AHD_TOOLTIP_TEXT,
+    AhdImageIdentity,
+    AhdInferenceParams,
+    AhdInferenceResult,
+    AhdStatus,
+    load_default_ahd_params,
+)
 from hilalone.core.logging import (
     LogModule,
     ProcessingRunSummary,
     format_duration,
+    log_ahd_inference_result,
     log_image_input_loaded,
     log_master_flat_prepared,
     log_output_saved,
@@ -57,23 +74,16 @@ from hilalone.core.logging import (
     log_sequence_validation_report,
     set_active_logger,
 )
-from hilalone.gui.about_dialog import AboutDialog
+from hilalone.core.storage import get_source_directory_manager
 from hilalone.gui.accordion import AccordionGroup, AccordionHeader, AccordionSection
 from hilalone.gui.console_panel import ConsoleLogPanel, LogEntry, LogLevel, LogManager
-from hilalone.gui.curves_window import CurvesWindow, apply_curve_lut_to_array, apply_curve_lut_to_pixmap
-from hilalone.gui.histogram_window import HistogramWindow
 from hilalone.gui.icons import create_themed_vector_icon, create_vector_icon
 from hilalone.gui.image_viewer import ImageViewer
-from hilalone.gui.info_dialog import ImageInformationDialog
-from hilalone.gui.pipeline_worker import PipelineWorker
 from hilalone.gui.resources import get_app_icon, get_header_logo_pixmap, get_user_config_path
-from hilalone.gui.stacking_worker import StackingWorker
 from hilalone.gui.state_manager import ProcessingState, ProcessingStateManager
 from hilalone.gui.styles import ThemeMode, get_theme_stylesheet
+from hilalone.gui.theme.main_processing_tokens import get_theme_tokens
 from hilalone.gui.top_panels import FrameListPanel, ImageInfoPanel, OpenImagePanel
-from hilalone.gui.update_dialog import UpdateDialog
-from hilalone.gui.update_notification_dialog import UpdateNotificationDialog
-from hilalone.updates.github_updater import is_frozen_app
 from hilalone.updates.models import GITHUB_NEW_ISSUE_URL, UpdateCheckResult
 from hilalone.updates.update_preferences import (
     AUTO_UPDATE_STARTUP_DELAY_MS,
@@ -88,21 +98,6 @@ from hilalone.updates.update_preferences import (
     snooze_update_reminder,
     utc_now,
 )
-from hilalone.updates.update_worker import UpdateWorker, UpdateWorkerMode
-from hilalone.input_manager.adapters.fits_reader import (
-    UNAVAILABLE_TEXT as FITS_UNAVAILABLE,
-    FitsHduSummary,
-)
-from hilalone.input_manager.adapters.raw_reader import UNAVAILABLE_TEXT as RAW_UNAVAILABLE
-from hilalone.input_manager.adapters.ser_reader import (
-    SER_EXTENSIONS,
-    UNAVAILABLE_TEXT as SER_UNAVAILABLE,
-)
-from hilalone.input_manager.adapters.tiff_reader import TiffPageSummary
-from hilalone.input_manager.adapters.video_reader import (
-    UNAVAILABLE_TEXT as VIDEO_UNAVAILABLE,
-    VIDEO_EXTENSIONS,
-)
 from hilalone.input_manager.image_reader import (
     ImageInfo,
     ImageReadError,
@@ -116,20 +111,8 @@ from hilalone.input_manager.models import (
     SequenceFrameEntry,
 )
 from hilalone.input_manager.sequence_manager import SequenceManager
-from hilalone.output_manager.pipeline_writer import save_pipeline_result
-from hilalone.output_manager.stacking_writer import (
-    OutputWriteError,
-    save_stacking_result,
-)
-from hilalone.processing import (
-    UNIFIED_PROFILE_CONFIGS,
-    BackgroundExtractionConfig,
-    BackgroundExtractionResult,
+from hilalone.processing.processing_models import (
     BackgroundModelMethod,
-    ImageEnhancementConfig,
-    ImageEnhancementResult,
-    HistogramTransformConfig,
-    HistogramTransformResult,
     PipelineResult,
     PipelineStage,
     PreviewMode,
@@ -137,26 +120,50 @@ from hilalone.processing import (
     ProcessingProfile,
     ProtectedRegionROI,
     StretchMethod,
-    UnifiedProfileConfig,
-    customize_profile_config,
-    get_unified_profile_config,
 )
-from hilalone.processing.stacking import (
-    FlatCompatibilityCheckResult,
-    LoadedMasterFlat,
-    NORMALIZATION_FORMULA_TEXT,
-    PreStackValidationReport,
+from hilalone.processing.stacking.models import (
     StackingError,
     StackingProfile,
     StackingResult,
-    check_flat_compatibility,
-    compute_flat_pixel_statistics,
-    get_stacking_profile_config,
-    load_master_flat_auto,
-    load_master_flat_from_sequence,
-    validate_sequence_for_stacking,
 )
-from hilalone.processing.stacking.validator import extract_frame_cfa_info
+
+if TYPE_CHECKING:
+    import numpy as np
+    from hilalone.ahd.detector import AhdDetector
+    from hilalone.gui.about_dialog import AboutDialog
+    from hilalone.gui.ahd_worker import AhdWorker
+    from hilalone.gui.curves_window import CurvesWindow
+    from hilalone.gui.histogram_window import HistogramWindow
+    from hilalone.gui.info_dialog import ImageInformationDialog
+    from hilalone.gui.pipeline_worker import PipelineWorker
+    from hilalone.gui.stacking_worker import StackingWorker
+    from hilalone.gui.update_dialog import UpdateDialog
+    from hilalone.gui.update_notification_dialog import UpdateNotificationDialog
+    from hilalone.input_manager.adapters.fits_reader import FitsHduSummary
+    from hilalone.input_manager.adapters.tiff_reader import TiffPageSummary
+    from hilalone.processing.processing_models import (
+        BackgroundExtractionConfig,
+        BackgroundExtractionResult,
+        HistogramTransformConfig,
+        HistogramTransformResult,
+        ImageEnhancementConfig,
+        ImageEnhancementResult,
+    )
+    from hilalone.processing.profile_manager import UnifiedProfileConfig
+    from hilalone.processing.stacking.models import (
+        FlatCompatibilityCheckResult,
+        LoadedMasterFlat,
+        PreStackValidationReport,
+    )
+    from hilalone.updates.update_worker import UpdateWorker
+
+_UNAVAILABLE_TEXT = "Tidak tersedia"
+FITS_UNAVAILABLE = _UNAVAILABLE_TEXT
+RAW_UNAVAILABLE = _UNAVAILABLE_TEXT
+SER_UNAVAILABLE = _UNAVAILABLE_TEXT
+VIDEO_UNAVAILABLE = _UNAVAILABLE_TEXT
+VIDEO_EXTENSIONS: tuple[str, ...] = ("mp4", "mov", "avi")
+SER_EXTENSIONS: tuple[str, ...] = ("ser",)
 
 EMPTY_VALUE = "-"
 STATUS_EMPTY = "Belum ada gambar dibuka."
@@ -541,14 +548,37 @@ def _read_fits_header_cards_readonly(
 class MainWindow(QMainWindow):
     """Jendela utama aplikasi HILALONE."""
 
-    def __init__(self) -> None:
+    def __init__(self, startup_t0: float | None = None) -> None:
         super().__init__()
+        self._startup_t0: float = startup_t0 if startup_t0 is not None else time.perf_counter()
+        self._first_paint_logged: bool = False
+        self._is_dwm_cloaked: bool = False
+        self._win32_bg_brush: int = 0
         self.setWindowTitle(f"{APP_NAME} – {APP_SUBTITLE}")
         app_icon = get_app_icon()
         if not app_icon.isNull():
             self.setWindowIcon(app_icon)
-        self.resize(1366, 768)
-        self.setMinimumSize(800, 560)
+        # Ukuran awal standar yang proporsional (~1100x640 terpusat) & responsif di semua layar laptop
+        self.setMinimumSize(940, 580)
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            self.resize(1366, 768)
+        else:
+            from PySide6.QtGui import QGuiApplication
+
+            screen = QGuiApplication.primaryScreen()
+            if screen is not None:
+                avail = screen.availableGeometry()
+                init_w = min(avail.width() - 40, 1100)
+                init_h = min(avail.height() - 40, 640)
+                init_w = max(940, init_w)
+                init_h = max(580, init_h)
+                self.resize(init_w, init_h)
+                self.move(
+                    avail.x() + max(0, (avail.width() - init_w) // 2),
+                    avail.y() + max(0, (avail.height() - init_h) // 2),
+                )
+            else:
+                self.resize(1100, 640)
         self._last_dir: str = str(Path.home())
         self._info_keys: dict[str, QLabel] = {}
         self._info_values: dict[str, QLabel] = {}
@@ -575,7 +605,8 @@ class MainWindow(QMainWindow):
         self.state_manager = ProcessingStateManager(parent=self)
         self.state_manager.state_changed.connect(self._on_processing_state_changed)
 
-        # Logging, Theme, Metadata, & Windows baru
+        # Logging, Storage terpusat berbasis sumber, Theme, Metadata, & Windows baru
+        self.storage_manager = get_source_directory_manager()
         self.log_manager = LogManager(self)
         set_active_logger(self.log_manager)
         self._is_night_vision: bool = False
@@ -587,6 +618,7 @@ class MainWindow(QMainWindow):
         self._selected_frame_indices: list[int] = []
         self.histogram_window: HistogramWindow | None = None
         self.curves_window: CurvesWindow | None = None
+        self.quantitative_window: Any = None
         self.info_dialog: ImageInformationDialog | None = None
         self.about_dialog: AboutDialog | None = None
         self.update_dialog: UpdateDialog | None = None
@@ -594,7 +626,9 @@ class MainWindow(QMainWindow):
         self._update_worker: UpdateWorker | None = None
         self._update_prefs: UpdatePreferences = UpdatePreferences()
         self._update_config_path: Path | None = None
-        self._is_frozen_checker: Callable[[], bool] = is_frozen_app
+        self._is_frozen_checker: Callable[[], bool] = lambda: bool(
+            getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS")
+        )
         self._now_provider: Callable[[], datetime] = utc_now
         self._auto_check_func: Any = None
         self._update_check_is_automatic: bool = False
@@ -614,22 +648,84 @@ class MainWindow(QMainWindow):
         self._active_original_qimage: Any = None
         self._original_unprocessed_qimage: Any = None
         self._on_the_fly_previews: dict[PreviewMode, Any] = {}
+        self._on_the_fly_preview_arrays: dict[PreviewMode, np.ndarray] = {}
 
+        # State Automatic Hilal Detection (AHD ALPHA) dengan cache LRU persisten
+        # Catatan performa startup: model YOLO11n tidak dimuat saat __init__ (lazy load on demand)
+        self._ahd_enabled: bool = False
+        self._ahd_status: AhdStatus = AhdStatus.OFF
+        self._ahd_params: AhdInferenceParams = load_default_ahd_params()
+        self._ahd_cache: AhdInferenceCache = AhdInferenceCache(max_entries=128)
+        self._ahd_detector: AhdDetector | None = None
+        self._ahd_worker: AhdWorker | None = None
+        self._stale_ahd_workers: list[AhdWorker] = []
+        self._active_ahd_key_str: str | None = None
+        self._active_ahd_error: str | None = None
+        self._ahd_view_d4: tuple[int, bool] = (0, False)
+        self._ahd_viewing_layer: str = "INPUT"
+        self._ahd_stacking_rev_counter: int = 0
+        self._ahd_pipeline_rev_counter: int = 0
+        self._ahd_curves_rev_counter: int = 0
+        self._ahd_curves_active: bool = False
+        self._active_source_subindex_tag: str = ""
+        self._active_raw_scientific_data: np.ndarray | None = None
+        self._active_demosaiced_rgb: np.ndarray | None = None
+        self._active_is_cfa_mosaic: bool = False
+        self._active_cfa_pattern_str: str | None = None
+
+        self._load_user_preferences(apply_theme=False)
         self._build_ui()
         self.viewer.roi_selected.connect(self._on_roi_selected_from_viewer)
         self.viewer.zoom_changed.connect(self._on_viewer_zoom_changed)
         self.viewer.pixel_hovered.connect(self._on_viewer_pixel_hovered)
         self.viewer.image_changed.connect(self._refresh_image_toolbar_state)
-        self._apply_theme_to_widgets(self._is_night_vision)
-        self._load_user_preferences()
+        if self._is_night_vision:
+            app = QApplication.instance()
+            if app is not None and not app.styleSheet():
+                app.setStyleSheet(get_theme_stylesheet(ThemeMode.NIGHT_VISION_RED))
+            self.btn_quick_night_vision.blockSignals(True)
+            self.btn_quick_night_vision.setChecked(True)
+            self.btn_quick_night_vision.blockSignals(False)
+            if hasattr(self, "act_night_vision"):
+                self.act_night_vision.blockSignals(True)
+                self.act_night_vision.setChecked(True)
+                self.act_night_vision.blockSignals(False)
+        self._apply_theme_to_widgets(self._is_night_vision, initial_startup=True)
         self.close_image()
+        if self.centralWidget() is not None and self.centralWidget().layout() is not None:
+            self.centralWidget().layout().activate()
+        self._position_top_toolbar_separators()
+        self._post_startup_bg_done: bool = False
+        if "PYTEST_CURRENT_TEST" in os.environ:
+            self.run_post_startup_background_init()
+
+    def run_post_startup_background_init(self) -> None:
+        """Menjalankan inisialisasi ringan pasca-tampilan (setelah first paint) agar startup utama tetap instan."""
+        if self._post_startup_bg_done:
+            return
+        self._post_startup_bg_done = True
         self.log_manager.log_application_startup()
+        if "PYTEST_CURRENT_TEST" not in os.environ:
+            import threading
+
+            def _prewarm_numpy() -> None:
+                try:
+                    import numpy  # noqa: F401
+                except Exception:
+                    pass
+
+            threading.Thread(target=_prewarm_numpy, name="hilalone-prewarm", daemon=True).start()
 
     def _preferences_enabled(self) -> bool:
         """Menghindari pembacaan/penulisan config desktop global saat pengujian pytest berjalan."""
         return "PYTEST_CURRENT_TEST" not in os.environ
 
-    def _load_user_preferences(self, config_path: Path | None = None) -> None:
+    def _load_user_preferences(
+        self,
+        config_path: Path | None = None,
+        *,
+        apply_theme: bool = True,
+    ) -> None:
         """Memuat preferensi pengguna (tema, direktori, & update) dari folder lokal Windows."""
         effective_cfg = config_path if config_path is not None else self._update_config_path
         if effective_cfg is None and not self._preferences_enabled():
@@ -653,8 +749,11 @@ class MainWindow(QMainWindow):
                 if isinstance(night_raw, bool)
                 else str(night_raw).strip().lower() in {"1", "true", "yes", "on"}
             )
-            if night_active != self._is_night_vision:
-                self.toggle_night_vision_theme(night_active, persist=False)
+            if apply_theme:
+                if night_active != self._is_night_vision:
+                    self.toggle_night_vision_theme(night_active, persist=False)
+            else:
+                self._is_night_vision = night_active
         except Exception:
             pass
 
@@ -669,6 +768,9 @@ class MainWindow(QMainWindow):
             settings = QSettings(str(cfg), QSettings.Format.IniFormat)
             settings.setValue("ui/night_vision", bool(self._is_night_vision))
             settings.setValue("ui/last_dir", str(self._last_dir))
+            if not self.isMaximized() and self.width() >= 800 and self.height() >= 560:
+                settings.setValue("ui/window_width", int(self.width()))
+                settings.setValue("ui/window_height", int(self.height()))
             settings.sync()
             save_update_preferences(self._update_prefs, cfg)
         except Exception:
@@ -681,10 +783,10 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central)
 
         root = QVBoxLayout(central)
-        root.setContentsMargins(16, 10, 16, 8)
-        root.setSpacing(8)
+        root.setContentsMargins(8, 4, 8, 4)
+        root.setSpacing(6)
 
-        # 1. Header (Logo, Judul, Tombol Cepat)
+        # 1. Compact Icon-Only Command Toolbar (tanpa logo kiri, dengan jarak bersih ke garis bawah)
         root.addLayout(self._build_header())
         line = QFrame()
         line.setObjectName("headerLine")
@@ -738,8 +840,10 @@ class MainWindow(QMainWindow):
         self.nav_bar.setVisible(False)
 
         # 3. Main Workspace Body (Viewer + Minimal Processing Sidebar)
-        main_splitter = QSplitter(Qt.Orientation.Horizontal)
-        main_splitter.setChildrenCollapsible(False)
+        self.main_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.main_splitter.setChildrenCollapsible(False)
+        self.main_splitter.setHandleWidth(2)
+        main_splitter = self.main_splitter
 
         viewer_column = QWidget()
         v_col_layout = QVBoxLayout(viewer_column)
@@ -754,9 +858,9 @@ class MainWindow(QMainWindow):
         main_splitter.addWidget(viewer_column)
         self.info_panel_widget = self._build_info_panel()
         main_splitter.addWidget(self.info_panel_widget)
-        main_splitter.setStretchFactor(0, 68)
-        main_splitter.setStretchFactor(1, 32)
-        main_splitter.setSizes([910, 430])
+        main_splitter.setStretchFactor(0, 72)
+        main_splitter.setStretchFactor(1, 28)
+        main_splitter.setSizes([max(620, self.width() - 390), 390])
 
         root.addWidget(main_splitter, 1)
 
@@ -793,6 +897,12 @@ class MainWindow(QMainWindow):
 
         act_ser = menu_open.addAction("Open SER Astronomy Video...")
         act_ser.triggered.connect(self.open_ser_dialog)
+
+        menu_open.addSeparator()
+        self.act_open_source_folder = menu_open.addAction("Buka Folder Sumber && Hasil")
+        self.act_open_source_folder.setToolTip("Buka folder sumber dan hasil penyimpanan.")
+        self.act_open_source_folder.setEnabled(False)
+        self.act_open_source_folder.triggered.connect(self.open_active_source_folder)
 
         menu_open.addSeparator()
         act_close = menu_open.addAction("Close Image")
@@ -838,6 +948,10 @@ class MainWindow(QMainWindow):
         self.act_console_log.setCheckable(True)
         self.act_console_log.setChecked(False)
         self.act_console_log.triggered.connect(self.toggle_console_panel)
+
+        self.act_quantitative_analysis = menu_tools.addAction("Quantitative Hilal Analysis (Phase 1–3)...")
+        self.act_quantitative_analysis.setShortcut("F6")
+        self.act_quantitative_analysis.triggered.connect(self.open_quantitative_analysis_window)
 
         menu_tools.addSeparator()
 
@@ -888,6 +1002,12 @@ class MainWindow(QMainWindow):
         self.act_toggle_console.setChecked(False)
         self.act_toggle_console.triggered.connect(self.toggle_console_panel)
 
+        self.act_toggle_info_panel = menu_view.addAction("Panel Informasi && Pemrosesan")
+        self.act_toggle_info_panel.setShortcut("F8")
+        self.act_toggle_info_panel.setCheckable(True)
+        self.act_toggle_info_panel.setChecked(True)
+        self.act_toggle_info_panel.triggered.connect(self.toggle_info_panel)
+
         menu_view.addSeparator()
         act_reset_layout = menu_view.addAction("Reset Layout Jendela")
         act_reset_layout.triggered.connect(lambda: self.resize(1366, 768))
@@ -930,84 +1050,287 @@ class MainWindow(QMainWindow):
 
     def _build_header(self) -> QHBoxLayout:
         header_layout = QHBoxLayout()
-        header_layout.setContentsMargins(0, 0, 0, 0)
-        header_layout.setSpacing(14)
+        header_layout.setContentsMargins(0, 4, 0, 6)
+        header_layout.setSpacing(5)
 
-        # Logo resmi HILALONE di sisi kiri judul
+        # Logo & teks brand disembunyikan dari workspace agar baris atas bersih & lega
         self.logo_label = QLabel()
         self.logo_label.setObjectName("headerLogo")
-        logo_pixmap = get_header_logo_pixmap(target_height=44)
+        logo_pixmap = get_header_logo_pixmap(target_height=22)
         if not logo_pixmap.isNull():
             self.logo_label.setPixmap(logo_pixmap)
             self.logo_label.setFixedSize(logo_pixmap.size())
             self.logo_label.setScaledContents(False)
-            header_layout.addWidget(self.logo_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.logo_label.setVisible(False)
 
-        # Kontainer teks judul dan subtitle
-        text_layout = QVBoxLayout()
-        text_layout.setSpacing(0)
-        text_layout.setContentsMargins(0, 0, 0, 0)
         self.title_label = QLabel(APP_NAME)
         self.title_label.setObjectName("headerTitle")
+        self.title_label.setVisible(False)
         self.subtitle_label = QLabel(APP_SUBTITLE)
         self.subtitle_label.setObjectName("headerSubtitle")
-        text_layout.addWidget(self.title_label)
-        text_layout.addWidget(self.subtitle_label)
+        self.subtitle_label.setVisible(False)
 
-        header_layout.addLayout(text_layout)
         header_layout.addStretch(1)
 
-        # Tombol Aksi Cepat di Header Kanan (Night Vision, Histogram, Console Log)
-        self.btn_quick_night_vision = QPushButton("Night Vision")
+        # =====================================================================
+        # TOOLBAR ATAS (8 Ikon Terkelompok: Tema | AHD | Analisis & Log | Suite)
+        # =====================================================================
+        # Grup 1: Mode Observasi (Night Vision)
+        self.btn_quick_night_vision = QPushButton("")
         self.btn_quick_night_vision.setObjectName("secondaryButton")
-        self.btn_quick_night_vision.setIcon(create_vector_icon("moon", size=16))
-        self.btn_quick_night_vision.setIconSize(QSize(16, 16))
+        self.btn_quick_night_vision.setIcon(create_vector_icon("moon", size=18))
+        self.btn_quick_night_vision.setIconSize(QSize(18, 18))
         self.btn_quick_night_vision.setCheckable(True)
         self.btn_quick_night_vision.setChecked(False)
-        self.btn_quick_night_vision.setMinimumHeight(32)
-        self.btn_quick_night_vision.setToolTip("Toggle Night Vision Red Theme untuk lingkungan malam")
+        self.btn_quick_night_vision.setFixedSize(34, 34)
+        self.btn_quick_night_vision.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_night_vision.setToolTip(
+            "Night Vision Red — Mode tampilan merah rendah silau untuk observasi malam."
+        )
+        self.btn_quick_night_vision.setStatusTip(self.btn_quick_night_vision.toolTip())
+        self.btn_quick_night_vision.setAccessibleName("Night Vision Red")
+        self.btn_quick_night_vision.setAccessibleDescription("Aktifkan atau nonaktifkan tema Night Vision Red.")
         self.btn_quick_night_vision.clicked.connect(self.toggle_night_vision_theme)
         header_layout.addWidget(self.btn_quick_night_vision)
 
-        self.btn_quick_histogram = QPushButton("Histogram")
+        # Grup 2: Automatic Hilal Detection (AHD + Confidence)
+        # Lebar total 46px dengan margin-left 12px menjaga kotak visual 34x34 & kontrak indeks header_layout
+        self.btn_quick_ahd = QPushButton("")
+        self.btn_quick_ahd.setObjectName("ahdToggleButton")
+        self.btn_quick_ahd.setIcon(create_vector_icon("crosshair", size=18))
+        self.btn_quick_ahd.setIconSize(QSize(18, 18))
+        self.btn_quick_ahd.setCheckable(True)
+        self.btn_quick_ahd.setChecked(False)
+        self.btn_quick_ahd.setFixedSize(46, 34)
+        self.btn_quick_ahd.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_ahd.setProperty("ahdState", "off")
+        self.btn_quick_ahd.setToolTip(AHD_TOOLTIP_TEXT)
+        self.btn_quick_ahd.setStatusTip("Automatic Hilal Detection — Aktifkan atau nonaktifkan deteksi hilal otomatis.")
+        self.btn_quick_ahd.setAccessibleName("Automatic Hilal Detection")
+        self.btn_quick_ahd.setAccessibleDescription("Aktifkan atau nonaktifkan deteksi hilal otomatis YOLO11n.")
+        self.btn_quick_ahd.clicked.connect(self._on_ahd_toggle_clicked)
+        header_layout.addWidget(self.btn_quick_ahd)
+
+        self.btn_ahd_conf = QToolButton()
+        self.btn_ahd_conf.setObjectName("ahdConfButton")
+        self.btn_ahd_conf.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.btn_ahd_conf.setIcon(create_vector_icon("sliders", size=18))
+        self.btn_ahd_conf.setIconSize(QSize(18, 18))
+        self.btn_ahd_conf.setFixedSize(34, 34)
+        self.btn_ahd_conf.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_ahd_conf.setAccessibleName("Pengaturan Mode dan Confidence AHD")
+        self.btn_ahd_conf.setAccessibleDescription("Pilih mode pemindaian AHD (Standard/Deep Scan) dan ambang confidence.")
+        self.btn_ahd_conf.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self._ahd_conf_menu = QMenu(self)
+        self._ahd_conf_menu.addSection("Mode Pemindaian AHD")
+        self._ahd_mode_actions: dict[str, QAction] = {}
+        for mode_val, mode_label in AHD_SCAN_MODE_PRESETS:
+            m_act = QAction(mode_label, self)
+            m_act.setCheckable(True)
+            m_act.setData(str(mode_val))
+            m_act.triggered.connect(lambda _checked=False, m=str(mode_val): self.set_ahd_scan_mode(m))
+            self._ahd_conf_menu.addAction(m_act)
+            self._ahd_mode_actions[str(mode_val)] = m_act
+        self._ahd_conf_menu.addSeparator()
+        self._ahd_conf_menu.addSection("Ambang Confidence")
+        self._ahd_conf_actions: dict[float, QAction] = {}
+        for preset_val, preset_label in AHD_CONFIDENCE_PRESETS:
+            act = QAction(preset_label, self)
+            act.setCheckable(True)
+            act.setData(float(preset_val))
+            act.triggered.connect(lambda _checked=False, v=float(preset_val): self.set_ahd_confidence_threshold(v))
+            self._ahd_conf_menu.addAction(act)
+            self._ahd_conf_actions[float(preset_val)] = act
+        self.btn_ahd_conf.setMenu(self._ahd_conf_menu)
+        self._refresh_ahd_conf_indicator()
+        header_layout.addWidget(self.btn_ahd_conf)
+
+        # Grup 3: Analisis & Inspeksi Citra (Histogram, Kurva, Info Citra, Console Log)
+        self.btn_quick_histogram = QPushButton("")
         self.btn_quick_histogram.setObjectName("secondaryButton")
-        self.btn_quick_histogram.setIcon(create_vector_icon("bar-chart-2", size=16))
-        self.btn_quick_histogram.setIconSize(QSize(16, 16))
-        self.btn_quick_histogram.setMinimumHeight(32)
-        self.btn_quick_histogram.setToolTip("Buka jendela analisis Histogram & Statistik Citra [F3]")
+        self.btn_quick_histogram.setIcon(create_vector_icon("bar-chart-2", size=18))
+        self.btn_quick_histogram.setIconSize(QSize(18, 18))
+        self.btn_quick_histogram.setFixedSize(46, 34)
+        self.btn_quick_histogram.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_histogram.setToolTip("Histogram & Statistik Citra — Distribusi intensitas RGB/Mono. [F3]")
+        self.btn_quick_histogram.setStatusTip(self.btn_quick_histogram.toolTip())
+        self.btn_quick_histogram.setAccessibleName("Histogram dan Statistik Citra")
+        self.btn_quick_histogram.setAccessibleDescription("Buka jendela analisis Histogram dan Statistik Citra.")
         self.btn_quick_histogram.clicked.connect(self.open_histogram_window)
         header_layout.addWidget(self.btn_quick_histogram)
 
-        self.btn_quick_curves = QPushButton("Kurva")
+        self.btn_quick_curves = QPushButton("")
         self.btn_quick_curves.setObjectName("secondaryButton")
-        self.btn_quick_curves.setIcon(create_vector_icon("trending-up", size=16))
-        self.btn_quick_curves.setIconSize(QSize(16, 16))
-        self.btn_quick_curves.setMinimumHeight(32)
-        self.btn_quick_curves.setToolTip("Buka jendela Transformasi Kurva untuk mengatur kontras secara manual [F4]")
+        self.btn_quick_curves.setIcon(create_vector_icon("trending-up", size=18))
+        self.btn_quick_curves.setIconSize(QSize(18, 18))
+        self.btn_quick_curves.setFixedSize(34, 34)
+        self.btn_quick_curves.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_curves.setToolTip("Transformasi Kurva — Penyesuaian kontras & kanal R/G/B interaktif. [F4]")
+        self.btn_quick_curves.setStatusTip(self.btn_quick_curves.toolTip())
+        self.btn_quick_curves.setAccessibleName("Transformasi Kurva")
+        self.btn_quick_curves.setAccessibleDescription("Buka jendela Transformasi Kurva non-destruktif.")
         self.btn_quick_curves.clicked.connect(self.open_curves_window)
         header_layout.addWidget(self.btn_quick_curves)
 
-        self.btn_quick_info = QPushButton("Info")
+        self.btn_quick_info = QPushButton("")
         self.btn_quick_info.setObjectName("secondaryButton")
-        self.btn_quick_info.setIcon(create_vector_icon("info", size=16))
-        self.btn_quick_info.setIconSize(QSize(16, 16))
-        self.btn_quick_info.setMinimumHeight(32)
-        self.btn_quick_info.setToolTip("Buka Image Information & Metadata Editor (FITS Header) [F2]")
+        self.btn_quick_info.setIcon(create_vector_icon("info", size=18))
+        self.btn_quick_info.setIconSize(QSize(18, 18))
+        self.btn_quick_info.setFixedSize(34, 34)
+        self.btn_quick_info.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_info.setToolTip("Informasi Citra & Metadata FITS — Buka Property Inspector. [F2]")
+        self.btn_quick_info.setStatusTip(self.btn_quick_info.toolTip())
+        self.btn_quick_info.setAccessibleName("Informasi Citra dan Metadata")
+        self.btn_quick_info.setAccessibleDescription("Buka Property Inspector Informasi Citra dan Header FITS.")
         self.btn_quick_info.clicked.connect(self.open_image_information_dialog)
         header_layout.addWidget(self.btn_quick_info)
 
-        self.btn_quick_console = QPushButton("Console Log")
+        self.btn_quick_console = QPushButton("")
         self.btn_quick_console.setObjectName("secondaryButton")
-        self.btn_quick_console.setIcon(create_vector_icon("terminal", size=16))
-        self.btn_quick_console.setIconSize(QSize(16, 16))
+        self.btn_quick_console.setIcon(create_vector_icon("terminal", size=18))
+        self.btn_quick_console.setIconSize(QSize(18, 18))
         self.btn_quick_console.setCheckable(True)
         self.btn_quick_console.setChecked(False)
-        self.btn_quick_console.setMinimumHeight(32)
-        self.btn_quick_console.setToolTip("Tampilkan atau sembunyikan Console / Processing Log")
+        self.btn_quick_console.setFixedSize(34, 34)
+        self.btn_quick_console.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_console.setToolTip("Console Processing Log — Tampilkan atau sembunyikan log ilmiah. [F5]")
+        self.btn_quick_console.setStatusTip(self.btn_quick_console.toolTip())
+        self.btn_quick_console.setAccessibleName("Console Processing Log")
+        self.btn_quick_console.setAccessibleDescription("Tampilkan atau sembunyikan panel Scientific Processing Log.")
         self.btn_quick_console.clicked.connect(self.toggle_console_panel)
         header_layout.addWidget(self.btn_quick_console)
 
+        # Separator tipis sebelum Grup 4 (Quantitative Analysis Suite)
+        self._top_sep_quant = QFrame()
+        self._top_sep_quant.setFrameShape(QFrame.Shape.VLine)
+        self._top_sep_quant.setFixedSize(1, 20)
+        header_layout.addSpacing(4)
+        header_layout.addWidget(self._top_sep_quant)
+        header_layout.addSpacing(4)
+
+        # Grup 4: Suite Analisis Kuantitatif (Phase 1-3)
+        self.btn_quick_quantitative = QPushButton("")
+        self.btn_quick_quantitative.setObjectName("secondaryButton")
+        self.btn_quick_quantitative.setIcon(create_vector_icon("quantitative", size=18))
+        self.btn_quick_quantitative.setIconSize(QSize(18, 18))
+        self.btn_quick_quantitative.setFixedSize(34, 34)
+        self.btn_quick_quantitative.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.btn_quick_quantitative.setToolTip(
+            "Quantitative Hilal Analysis — Buka workspace Fotometri, Morfometri, dan Geometri 180°. [F6]"
+        )
+        self.btn_quick_quantitative.setStatusTip(self.btn_quick_quantitative.toolTip())
+        self.btn_quick_quantitative.setAccessibleName("Quantitative Hilal Analysis")
+        self.btn_quick_quantitative.setAccessibleDescription(
+            "Buka workspace Quantitative Hilal Analysis (Phase 1 Fotometri, Phase 2 Morfometri, Phase 3 Geometri)."
+        )
+        self.btn_quick_quantitative.clicked.connect(self.open_quantitative_analysis_window)
+        header_layout.addWidget(self.btn_quick_quantitative)
+
+        # Separator vertikal tipis non-intrusif di antara Grup 1|2 dan Grup 2|3
+        self._top_sep_1 = QFrame(self.centralWidget())
+        self._top_sep_1.setFixedSize(1, 20)
+        self._top_sep_1.hide()
+        self._top_sep_2 = QFrame(self.centralWidget())
+        self._top_sep_2.setFixedSize(1, 20)
+        self._top_sep_2.hide()
+
+        self._apply_top_toolbar_style(self._is_night_vision)
         return header_layout
+
+    def _position_top_toolbar_separators(self) -> None:
+        """Menempatkan 2 separator tipis toolbar atas tepat di tengah celah grup tanpa mengubah indeks layout."""
+        cw = self.centralWidget()
+        if cw is None:
+            return
+        pairs = (
+            (getattr(self, "_top_sep_1", None), getattr(self, "btn_quick_night_vision", None), getattr(self, "btn_quick_ahd", None)),
+            (getattr(self, "_top_sep_2", None), getattr(self, "btn_ahd_conf", None), getattr(self, "btn_quick_histogram", None)),
+        )
+        for sep, left_btn, right_btn in pairs:
+            if sep is None or left_btn is None or right_btn is None:
+                continue
+            if not left_btn.isVisible() or not right_btn.isVisible():
+                sep.hide()
+                continue
+            x_left = left_btn.geometry().right()
+            # right_btn memiliki margin-left 12px; pusat visual celah berada di x_left + 8px
+            x_mid = x_left + 8
+            y_mid = left_btn.geometry().top() + (left_btn.height() - sep.height()) // 2
+            sep.move(x_mid, y_mid)
+            sep.show()
+            sep.raise_()
+
+    def _apply_top_toolbar_style(self, is_night_vision: bool) -> None:
+        """Menerapkan gaya hover, active, pressed, disabled, dan separator KHUSUS 8 ikon toolbar atas."""
+        if is_night_vision:
+            bg, border = "#1A0808", "#3D1414"
+            hover_bg, hover_border = "#2D0C0C", "#EF4444"
+            press_bg, press_border = "#450A0A", "#F87171"
+            checked_bg, checked_border = "#991B1B", "#EF4444"
+            dis_bg, dis_border = "#100404", "#280A0A"
+            sep_col = "rgba(239, 68, 68, 0.30)"
+            quant_border = "#5C1B1B"
+        else:
+            bg, border = "#111C31", "#1E3150"
+            hover_bg, hover_border = "#182947", "#38BDF8"
+            press_bg, press_border = "#0C4A6E", "#7DD3FC"
+            checked_bg, checked_border = "#0284C7", "#38BDF8"
+            dis_bg, dis_border = "#0B1220", "#162238"
+            sep_col = "rgba(148, 163, 184, 0.25)"
+            quant_border = "#234068"
+
+        def _make_btn_qss(selector: str, margin_left: int = 0, custom_border: str = border, hide_arrow: bool = False) -> str:
+            extra = f"{selector}::menu-indicator {{ image: none; width: 0px; }}" if hide_arrow else ""
+            return f"""
+                {selector} {{
+                    background-color: {bg};
+                    border: 1px solid {custom_border};
+                    border-radius: 6px;
+                    padding: 0px;
+                    margin-left: {margin_left}px;
+                    min-width: 0px;
+                    min-height: 32px;
+                }}
+                {selector}:hover {{
+                    background-color: {hover_bg};
+                    border: 1px solid {hover_border};
+                }}
+                {selector}:pressed {{
+                    background-color: {press_bg};
+                    border: 1px solid {press_border};
+                }}
+                {selector}:checked {{
+                    background-color: {checked_bg};
+                    border: 1px solid {checked_border};
+                }}
+                {selector}:disabled {{
+                    background-color: {dis_bg};
+                    border: 1px solid {dis_border};
+                }}
+                {extra}
+            """
+
+        if hasattr(self, "btn_quick_night_vision"):
+            self.btn_quick_night_vision.setStyleSheet(_make_btn_qss("QPushButton"))
+        if hasattr(self, "btn_quick_ahd"):
+            self.btn_quick_ahd.setStyleSheet(_make_btn_qss("QPushButton", margin_left=12))
+        if hasattr(self, "btn_ahd_conf"):
+            self.btn_ahd_conf.setStyleSheet(_make_btn_qss("QToolButton#ahdConfButton", hide_arrow=True))
+        if hasattr(self, "btn_quick_histogram"):
+            self.btn_quick_histogram.setStyleSheet(_make_btn_qss("QPushButton", margin_left=12))
+        if hasattr(self, "btn_quick_curves"):
+            self.btn_quick_curves.setStyleSheet(_make_btn_qss("QPushButton"))
+        if hasattr(self, "btn_quick_info"):
+            self.btn_quick_info.setStyleSheet(_make_btn_qss("QPushButton"))
+        if hasattr(self, "btn_quick_console"):
+            self.btn_quick_console.setStyleSheet(_make_btn_qss("QPushButton"))
+        if hasattr(self, "btn_quick_quantitative"):
+            self.btn_quick_quantitative.setStyleSheet(_make_btn_qss("QPushButton", custom_border=quant_border))
+
+        for sep_name in ("_top_sep_1", "_top_sep_2", "_top_sep_quant"):
+            sep = getattr(self, sep_name, None)
+            if sep is not None:
+                sep.setStyleSheet(f"background-color: {sep_col}; border: none;")
 
     def _build_toolbar(self) -> QHBoxLayout:
         """Toolbar kompatibilitas internal (menggunakan tombol pada Panel A)."""
@@ -1174,16 +1497,128 @@ class MainWindow(QMainWindow):
         )
         self.negative_view_button.toggled.connect(self._on_negative_view_toggled)
 
+        def _make_tb_sep() -> QFrame:
+            sep = QFrame()
+            sep.setFixedWidth(1)
+            sep.setFixedHeight(20)
+            sep.setStyleSheet("background-color: rgba(148, 163, 184, 0.25); margin: 0 3px;")
+            return sep
+
+        def _configure_action_a11y(btn: QToolButton, name: str, tooltip: str) -> None:
+            btn.setToolTip(tooltip)
+            btn.setStatusTip(tooltip)
+            btn.setAccessibleName(name)
+            btn.setAccessibleDescription(tooltip)
+            btn.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+        _configure_action_a11y(
+            self.magnifier_button,
+            "Hover Magnifier",
+            "Hover Magnifier — Aktifkan kaca pembesar loupe (klik kanan untuk perbesaran 2×, 4×, 8×).",
+        )
+        _configure_action_a11y(
+            self.zoom_out_button,
+            "Zoom Out",
+            "Zoom Out — Perkecil tampilan citra pada viewer. [Ctrl+-]",
+        )
+        _configure_action_a11y(
+            self.zoom_in_button,
+            "Zoom In",
+            "Zoom In — Perbesar tampilan citra pada viewer. [Ctrl++]",
+        )
+        _configure_action_a11y(
+            self.fit_image_button,
+            "Fit to View",
+            "Fit to View — Sesuaikan seluruh citra agar muat proporsional di viewer.",
+        )
+        _configure_action_a11y(
+            self.original_size_button,
+            "Ukuran Asli 1:1",
+            "Ukuran Asli (1:1) — Tampilkan 1 piksel data sebagai 1 piksel layar.",
+        )
+        _configure_action_a11y(
+            self.rotate_ccw_button,
+            "Putar Kiri 90 Derajat",
+            "Putar Kiri 90° — Putar tampilan citra berlawanan arah jarum jam (non-destruktif).",
+        )
+        _configure_action_a11y(
+            self.rotate_cw_button,
+            "Putar Kanan 90 Derajat",
+            "Putar Kanan 90° — Putar tampilan citra searah jarum jam (non-destruktif).",
+        )
+        _configure_action_a11y(
+            self.flip_horizontal_button,
+            "Balik Horizontal",
+            "Balik Horizontal — Cerminkan tampilan kiri-kanan (non-destruktif).",
+        )
+        _configure_action_a11y(
+            self.flip_vertical_button,
+            "Balik Vertikal",
+            "Balik Vertikal — Cerminkan tampilan atas-bawah (non-destruktif).",
+        )
+        _configure_action_a11y(
+            self.negative_view_button,
+            "Negative View",
+            "Negative View — Balik tampilan intensitas citra untuk inspeksi sabit samar.",
+        )
+
+        # Grup 1: Inspeksi & Navigasi
         layout.addWidget(self.magnifier_button)
         layout.addWidget(self.zoom_out_button)
         layout.addWidget(self.zoom_in_button)
         layout.addWidget(self.fit_image_button)
         layout.addWidget(self.original_size_button)
+        layout.addWidget(_make_tb_sep())
+        # Grup 2: Orientasi & Mode Tampilan Citra
         layout.addWidget(self.rotate_ccw_button)
         layout.addWidget(self.rotate_cw_button)
         layout.addWidget(self.flip_horizontal_button)
         layout.addWidget(self.flip_vertical_button)
         layout.addWidget(self.negative_view_button)
+
+        # Grup 3: Preview Layer Selector (dipindahkan dari panel kanan ke Viewer Toolbar)
+        layout.addWidget(_make_tb_sep())
+        self.preview_layer_button = QToolButton()
+        self.preview_layer_button.setObjectName("previewLayerButton")
+        self.preview_layer_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.preview_layer_button.setIcon(create_vector_icon("layers", size=15))
+        self.preview_layer_button.setIconSize(QSize(15, 15))
+        self.preview_layer_button.setText("Final Display")
+        self.preview_layer_button.setMinimumHeight(28)
+        self.preview_layer_button.setMinimumWidth(104)
+        self.preview_layer_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        _configure_action_a11y(
+            self.preview_layer_button,
+            "Preview Layer Selector",
+            "Pilih layer pratinjau citra (Final Display, Enhanced, Linear, Background Model, Original).",
+        )
+
+        self._preview_layer_menu = QMenu(self)
+        self._preview_layer_actions: dict[str, QAction] = {}
+        layer_defs = [
+            (PreviewMode.FINAL_DISPLAY.value, "Final Display (Stretch)"),
+            (PreviewMode.ENHANCED.value, "Enhanced (CLAHE)"),
+            (PreviewMode.BACKGROUND_CORRECTED.value, "Linear (BG Corrected)"),
+            (PreviewMode.BACKGROUND_MODEL.value, "Background Model"),
+            (PreviewMode.ORIGINAL.value, "Original (Sebelum Proses)"),
+        ]
+        for mode_val, mode_label in layer_defs:
+            act = QAction(mode_label, self)
+            act.setCheckable(True)
+            act.setData(mode_val)
+            act.setChecked(mode_val == PreviewMode.FINAL_DISPLAY.value)
+            act.triggered.connect(lambda _c=False, v=mode_val: self._select_preview_layer_from_toolbar(v))
+            self._preview_layer_menu.addAction(act)
+            self._preview_layer_actions[mode_val] = act
+
+        self._preview_layer_menu.addSeparator()
+        self._act_toolbar_before_after = QAction("Before / After (Original)", self)
+        self._act_toolbar_before_after.setCheckable(True)
+        self._act_toolbar_before_after.setChecked(False)
+        self._act_toolbar_before_after.triggered.connect(self._on_toolbar_before_after_triggered)
+        self._preview_layer_menu.addAction(self._act_toolbar_before_after)
+        self.preview_layer_button.setMenu(self._preview_layer_menu)
+        layout.addWidget(self.preview_layer_button)
 
         layout.addStretch(1)
 
@@ -1223,8 +1658,35 @@ class MainWindow(QMainWindow):
         )
         self.snapshot_button.clicked.connect(self.take_quick_snapshot)
 
+        _configure_action_a11y(
+            self.save_result_action_button,
+            "Simpan Hasil Pemrosesan",
+            "Simpan Hasil — Simpan Master Linear (FITS/TIFF) atau ekspor pratinjau PNG.",
+        )
+        _configure_action_a11y(
+            self.snapshot_button,
+            "Quick Snapshot",
+            "Quick Snapshot — Ambil tangkapan tampilan viewer saat ini ke format PNG.",
+        )
+
+        # 8. panel-right — Toggle Collapse Panel Informasi Kanan
+        self.toggle_info_panel_button = QToolButton()
+        self.toggle_info_panel_button.setProperty("class", "imageActionButton")
+        self.toggle_info_panel_button.setIcon(create_vector_icon("panel-right", size=20))
+        self.toggle_info_panel_button.setIconSize(QSize(20, 20))
+        self.toggle_info_panel_button.setCheckable(True)
+        self.toggle_info_panel_button.setChecked(True)
+        _configure_action_a11y(
+            self.toggle_info_panel_button,
+            "Toggle Panel Informasi",
+            "Panel Informasi — Tampilkan atau sembunyikan panel kanan untuk memperluas viewer. [F8]",
+        )
+        self.toggle_info_panel_button.clicked.connect(self.toggle_info_panel)
+
         layout.addWidget(self.save_result_action_button)
         layout.addWidget(self.snapshot_button)
+        layout.addWidget(_make_tb_sep())
+        layout.addWidget(self.toggle_info_panel_button)
 
         return toolbar_frame
 
@@ -1239,7 +1701,7 @@ class MainWindow(QMainWindow):
 
         self.status_res_info = QLabel("-")
         self.status_res_info.setObjectName("infoKey")
-        self.status_res_info.setStyleSheet("color: #94a3b8; padding-right: 12px;")
+        self.status_res_info.setStyleSheet("color: #94a3b8; font-family: Consolas, monospace; padding-right: 12px;")
 
         self.status_view_info = QLabel("Mode: Normal")
         self.status_view_info.setObjectName("infoKey")
@@ -1247,11 +1709,12 @@ class MainWindow(QMainWindow):
 
         self.status_zoom_info = QLabel("Zoom: -")
         self.status_zoom_info.setObjectName("infoKey")
-        self.status_zoom_info.setStyleSheet("color: #38bdf8; font-weight: bold; padding-right: 12px;")
+        self.status_zoom_info.setStyleSheet("color: #38bdf8; font-family: Consolas, monospace; font-weight: bold; padding-right: 12px;")
 
         self.status_pixel_info = QLabel("")
         self.status_pixel_info.setObjectName("infoKey")
-        self.status_pixel_info.setStyleSheet("color: #e2e8f0; font-family: monospace; padding-right: 6px;")
+        self.status_pixel_info.setStyleSheet("color: #e2e8f0; font-family: Consolas, monospace; padding-right: 6px;")
+        self.status_pixel_info.setVisible(False)
 
         sb.addPermanentWidget(self.status_file_info)
         sb.addPermanentWidget(self.status_res_info)
@@ -1273,7 +1736,7 @@ class MainWindow(QMainWindow):
         dt = time.perf_counter() - t0
         if total > 0:
             excluded_cnt = max(0, total - len(selected_indices))
-            self.log_manager.info(
+            self.log_manager.verbose(
                 LogModule.SEQUENCE,
                 "User frame selection updated.",
                 f"Selected: {len(selected_indices)}/{total} frames (Excluded by user: {excluded_cnt})",
@@ -1306,10 +1769,13 @@ class MainWindow(QMainWindow):
         return None
 
     def open_histogram_window(self) -> None:
-        """Membuka jendela analisis Histogram & Statistik Citra non-modal interaktif."""
+        """Membuka jendela analisis Histogram & Statistik Citra secara terpisah (standalone window)."""
         t0 = time.perf_counter()
         if self.histogram_window is None:
+            from hilalone.gui.histogram_window import HistogramWindow
+
             self.histogram_window = HistogramWindow(parent=self)
+        self.histogram_window.set_night_vision(self._is_night_vision)
         data = self._get_current_active_scientific_data()
         title = self._current_file_name or "Citra Aktif"
         self.histogram_window.set_image_data(data, title)
@@ -1329,17 +1795,20 @@ class MainWindow(QMainWindow):
         )
 
     def open_curves_window(self) -> None:
-        """Membuka jendela Transformasi Kurva non-modal interaktif."""
+        """Membuka jendela Transformasi Kurva secara terpisah (standalone window)."""
         if not self.viewer.has_image():
             self._show_error("Buka citra terlebih dahulu untuk menggunakan Transformasi Kurva.")
             return
         t0 = time.perf_counter()
         if self.curves_window is None:
+            from hilalone.gui.curves_window import CurvesWindow
+
             self.curves_window = CurvesWindow(parent=self)
             self.curves_window.preview_requested.connect(self._on_curves_live_preview)
             self.curves_window.apply_requested.connect(self._on_curves_apply)
             self.curves_window.reset_requested.connect(self._on_curves_reset)
 
+        self.curves_window.set_night_vision(self._is_night_vision)
         qimg = self.viewer.source_qimage()
         data = self._get_current_active_scientific_data()
         self._curves_backup_qimage = qimg.copy() if qimg is not None else None
@@ -1362,8 +1831,173 @@ class MainWindow(QMainWindow):
             details={"target": title, "duration_ms": round(dt * 1000.0, 2)},
         )
 
+    def _build_quantitative_snapshots(self) -> tuple[dict[Any, Any], Any, tuple[float, float, float, float] | None]:
+        """Menyusun dictionary read-only snapshot citra dari layer yang tersedia tanpa mengubah master data."""
+        from hilalone.quantitative.data_source import SourceLayerKind, build_source_snapshot
+
+        info = self._current_info
+        fname = self._current_file_name or (info.file_name if info is not None else "citra_aktif")
+        src_path = str(info.file_path) if (info is not None and getattr(info, "file_path", None)) else None
+        src_fmt = str(getattr(info, "format_name", "") or "UNKNOWN")
+        bit_depth = getattr(info, "original_bit_depth", None)
+
+        snaps: dict[SourceLayerKind, Any] = {}
+        pr = self._last_pipeline_result
+        if pr is not None:
+            if getattr(pr, "linear_result", None) is not None:
+                snaps[SourceLayerKind.LINEAR_SCIENTIFIC] = build_source_snapshot(
+                    pr.linear_result,
+                    source_layer=SourceLayerKind.LINEAR_SCIENTIFIC,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=bit_depth,
+                    revision_id="PIPELINE_LINEAR",
+                    revision_counter=self._ahd_pipeline_rev_counter,
+                    image_info=info,
+                    is_calibrated_flat=getattr(pr, "calibrated_data", None) is not None,
+                )
+            if getattr(pr, "calibrated_data", None) is not None:
+                snaps[SourceLayerKind.CALIBRATED_SCIENTIFIC] = build_source_snapshot(
+                    pr.calibrated_data,
+                    source_layer=SourceLayerKind.CALIBRATED_SCIENTIFIC,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=bit_depth,
+                    revision_id="PIPELINE_CALIBRATED",
+                    revision_counter=self._ahd_pipeline_rev_counter,
+                    image_info=info,
+                    is_calibrated_flat=True,
+                )
+            if getattr(pr, "stacked_data", None) is not None:
+                snaps[SourceLayerKind.STACKED_SCIENTIFIC] = build_source_snapshot(
+                    pr.stacked_data,
+                    source_layer=SourceLayerKind.STACKED_SCIENTIFIC,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=bit_depth,
+                    revision_id="PIPELINE_STACKED",
+                    revision_counter=self._ahd_pipeline_rev_counter,
+                    image_info=info,
+                )
+            if getattr(pr, "enhanced_result", None) is not None:
+                snaps[SourceLayerKind.ENHANCED_PROCESSED] = build_source_snapshot(
+                    pr.enhanced_result,
+                    source_layer=SourceLayerKind.ENHANCED_PROCESSED,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=bit_depth,
+                    revision_id="PIPELINE_ENHANCED",
+                    revision_counter=self._ahd_pipeline_rev_counter,
+                    image_info=info,
+                )
+            if getattr(pr, "display_result", None) is not None:
+                snaps[SourceLayerKind.FINAL_DISPLAY] = build_source_snapshot(
+                    pr.display_result,
+                    source_layer=SourceLayerKind.FINAL_DISPLAY,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=8,
+                    revision_id="FINAL_DISPLAY",
+                    revision_counter=self._ahd_pipeline_rev_counter,
+                    image_info=info,
+                )
+
+        if self._last_stacking_result is not None and getattr(self._last_stacking_result, "data", None) is not None:
+            if SourceLayerKind.STACKED_SCIENTIFIC not in snaps:
+                snaps[SourceLayerKind.STACKED_SCIENTIFIC] = build_source_snapshot(
+                    self._last_stacking_result.data,
+                    source_layer=SourceLayerKind.STACKED_SCIENTIFIC,
+                    filename=fname,
+                    source_path=src_path,
+                    source_format=src_fmt,
+                    bit_depth=bit_depth,
+                    revision_id="STACKED",
+                    revision_counter=self._ahd_stacking_rev_counter,
+                    image_info=info,
+                )
+
+        orig_data = self._get_current_active_scientific_data()
+        if orig_data is not None:
+            snaps[SourceLayerKind.ORIGINAL_SCIENTIFIC] = build_source_snapshot(
+                orig_data,
+                source_layer=SourceLayerKind.ORIGINAL_SCIENTIFIC,
+                filename=fname,
+                source_path=src_path,
+                source_format=src_fmt,
+                bit_depth=bit_depth,
+                revision_id="ORIGINAL",
+                revision_counter=0,
+                image_info=info,
+            )
+
+        preferred = (
+            SourceLayerKind.LINEAR_SCIENTIFIC
+            if SourceLayerKind.LINEAR_SCIENTIFIC in snaps
+            else (
+                SourceLayerKind.STACKED_SCIENTIFIC
+                if SourceLayerKind.STACKED_SCIENTIFIC in snaps
+                else SourceLayerKind.ORIGINAL_SCIENTIFIC
+            )
+        )
+
+        # Ambil bounding box AHD terkuat bila tersedia (HANYA sebagai seed working ROI)
+        ahd_bbox: tuple[float, float, float, float] | None = None
+        dets = getattr(self.viewer, "_ahd_boxes", None) or ()
+        if dets:
+            top_det = max(dets, key=lambda d: float(getattr(d, "confidence", 0.0)))
+            ahd_bbox = (
+                float(getattr(top_det, "x1", 0.0)),
+                float(getattr(top_det, "y1", 0.0)),
+                float(getattr(top_det, "x2", 0.0)),
+                float(getattr(top_det, "y2", 0.0)),
+            )
+
+        return snaps, preferred, ahd_bbox
+
+    def open_quantitative_analysis_window(self) -> None:
+        """Membuka workspace terpadu Quantitative Hilal Analysis (Phase 1 + Phase 2 + Phase 3)."""
+        if not self.viewer.has_image():
+            self._show_error("Buka citra terlebih dahulu untuk menggunakan Quantitative Hilal Analysis.")
+            return
+        t0 = time.perf_counter()
+        if self.quantitative_window is None:
+            from hilalone.gui.quantitative import QuantitativeAnalysisWindow
+
+            self.quantitative_window = QuantitativeAnalysisWindow(
+                parent=self,
+                night_vision=self._is_night_vision,
+            )
+        snaps, preferred, ahd_bbox = self._build_quantitative_snapshots()
+        if not snaps:
+            self._show_error("Data citra tidak tersedia untuk analisis kuantitatif.")
+            return
+
+        self.quantitative_window.set_night_vision(self._is_night_vision)
+        self.quantitative_window.set_source_snapshots(
+            snaps,
+            preferred_layer=preferred,
+            ahd_bbox=ahd_bbox,
+        )
+        self.quantitative_window.show()
+        self.quantitative_window.raise_()
+        self.quantitative_window.activateWindow()
+        dt = time.perf_counter() - t0
+        title = self._current_file_name or "Citra Aktif"
+        self.log_manager.info(
+            LogModule.MEASUREMENT,
+            f"Quantitative Hilal Analysis workspace opened for '{title}' ({len(snaps)} layer tersedia).",
+            details={"target": title, "layers": len(snaps), "duration_ms": round(dt * 1000.0, 2)},
+        )
+
     def _on_curves_live_preview(self, lut: np.ndarray, mode: str) -> None:
         """Menerapkan kurva secara instan ke layar untuk pratinjau."""
+        from hilalone.gui.curves_window import apply_curve_lut_to_pixmap
+
         base_qimg = self._curves_backup_qimage if self._curves_backup_qimage is not None else self.viewer.source_qimage()
         if base_qimg is None:
             return
@@ -1382,6 +2016,8 @@ class MainWindow(QMainWindow):
             if (self.curves_window is not None and hasattr(self.curves_window, "canvas"))
             else [(0.0, 0.0), (1.0, 1.0)]
         )
+
+        from hilalone.gui.curves_window import apply_curve_lut_to_array, apply_curve_lut_to_pixmap
 
         base_qimg = self._curves_backup_qimage if self._curves_backup_qimage is not None else self.viewer.source_qimage()
         if base_qimg is not None:
@@ -1407,6 +2043,8 @@ class MainWindow(QMainWindow):
             self._active_original_qimage = curved_qimg.copy()
             if hasattr(self, "_on_the_fly_previews"):
                 self._on_the_fly_previews.clear()
+            if hasattr(self, "_on_the_fly_preview_arrays"):
+                self._on_the_fly_preview_arrays.clear()
 
         if self.curves_window is not None and self.curves_window.isVisible():
             self.curves_window.mark_applied()
@@ -1419,6 +2057,9 @@ class MainWindow(QMainWindow):
             self.histogram_window.set_image_data(curved_data, self._current_file_name or "Citra (Kurva)")
 
         self._curve_applied_in_session = True
+        self._ahd_curves_rev_counter += 1
+        self._ahd_curves_active = True
+        self._sync_ahd_for_current_view()
         self.statusBar().showMessage("Transformasi Kurva berhasil diterapkan pada citra.", 3000)
         dt_curv = time.perf_counter() - t0
         self.log_manager.timeline_tracker.record_curve_processing_details(
@@ -1462,6 +2103,8 @@ class MainWindow(QMainWindow):
         """Mengembalikan tampilan citra ke kondisi sebelum kurva diubah."""
         if self._curves_backup_qimage is not None:
             self.viewer.set_image(self._curves_backup_qimage, self._curves_backup_scientific_data)
+            self._ahd_curves_active = False
+            self._sync_ahd_for_current_view()
             self.statusBar().showMessage("Kurva direset ke tampilan awal.", 2500)
             self.log_manager.info(LogModule.CURVE, "Curve adjustment reset to initial state.")
 
@@ -1469,8 +2112,11 @@ class MainWindow(QMainWindow):
         """Membuka jendela Image Information & Metadata Editor ala Siril FITS Header Editor."""
         t0 = time.perf_counter()
         if self.info_dialog is None:
+            from hilalone.gui.info_dialog import ImageInformationDialog
+
             self.info_dialog = ImageInformationDialog(parent=self)
             self.info_dialog.metadata_edited.connect(self._on_metadata_edited)
+        self.info_dialog.set_night_vision(self._is_night_vision)
 
         cards: list[tuple[str, str, str]] = []
         info: ImageInfo | None = self._current_info
@@ -1633,6 +2279,8 @@ class MainWindow(QMainWindow):
 
     def show_flat_info_dialog(self) -> None:
         """Menampilkan dialog informasi dan pedoman ilmiah kalibrasi Flat-Field HILALONE."""
+        from hilalone.processing.stacking.flat_calibration import NORMALIZATION_FORMULA_TEXT
+
         msg_text = (
             "PEDOMAN KALIBRASI FLAT-FIELD (MVP 1.0)\n\n"
             "1. Tujuan Ilmiah:\n"
@@ -1680,57 +2328,164 @@ class MainWindow(QMainWindow):
         theme_mode = ThemeMode.NIGHT_VISION_RED if self._is_night_vision else ThemeMode.STANDARD_DARK
         stylesheet = get_theme_stylesheet(theme_mode)
         app = QApplication.instance()
-        if app is not None:
-            app.setStyleSheet(stylesheet)
+        # Matikan repaint bertahap sementara agar pergantian tema terjadi dalam 1 kali composite instan
+        self.setUpdatesEnabled(False)
+        try:
+            if app is not None:
+                app.setStyleSheet(stylesheet)
+            self._sync_windows_titlebar_theme(self._is_night_vision)
+            self._apply_theme_to_widgets(self._is_night_vision)
+        finally:
+            self.setUpdatesEnabled(True)
+            self.update()
 
-        # Terapkan penyelarasan warna ikon & elemen ke seluruh widget antarmuka
-        self._apply_theme_to_widgets(self._is_night_vision)
         if persist:
-            self._save_user_preferences()
+            QTimer.singleShot(0, self._save_user_preferences)
 
         theme_name = "Night Vision Red" if self._is_night_vision else "Standard Dark"
         dt_theme = time.perf_counter() - t0
-        self.log_manager.info(
+        self.log_manager.verbose(
             LogModule.DISPLAY,
-            f"Interface theme switched to {theme_name}.",
+            f"Tema antarmuka diubah ke {theme_name}.",
             details={"theme": theme_name, "duration_ms": round(dt_theme * 1000.0, 2)},
         )
         self.statusBar().showMessage(f"Tema antarmuka: {theme_name}", 3000)
 
-    def _apply_theme_to_widgets(self, is_night_vision: bool) -> None:
+    def _sync_windows_titlebar_theme(self, is_night_vision: bool) -> None:
+        """Menyelaraskan warna title bar native Windows (DWM) dengan warna tema HILALONE."""
+        if os.name != "nt":
+            return
+        try:
+            import ctypes
+
+            hwnd = int(self.winId())
+            dwmapi = ctypes.windll.dwmapi
+            dark_val = ctypes.c_int(1)
+            dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(dark_val), ctypes.sizeof(dark_val))
+            # Format COLORREF Win32: 0x00BBGGRR
+            caption_col = ctypes.c_uint32(0x0004040D if is_night_vision else 0x00140C08)  # #0D0404 / #080C14
+            border_col = ctypes.c_uint32(0x0014143D if is_night_vision else 0x0038251A)   # #3D1414 / #1A2538
+            text_col = ctypes.c_uint32(0x00A5A5FC if is_night_vision else 0x00E1D5CB)     # #FCA5A5 / #CBD5E1
+            dwmapi.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption_col), ctypes.sizeof(caption_col))
+            dwmapi.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border_col), ctypes.sizeof(border_col))
+            dwmapi.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text_col), ctypes.sizeof(text_col))
+
+            # Ganti Win32 class background brush (GCLP_HBRBACKGROUND = -10) dari putih bawaan ke warna tema gelap
+            # agar WM_ERASEBKGND tidak pernah menampilkan area klien putih sebelum/selama Qt menggambar
+            gdi32 = ctypes.windll.gdi32
+            user32 = ctypes.windll.user32
+            gdi32.CreateSolidBrush.argtypes = [ctypes.c_uint32]
+            gdi32.CreateSolidBrush.restype = ctypes.c_void_p
+            gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+            gdi32.DeleteObject.restype = ctypes.c_int
+            set_class_long = getattr(user32, "SetClassLongPtrW", user32.SetClassLongW)
+            set_class_long.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+            set_class_long.restype = ctypes.c_void_p
+
+            new_brush = gdi32.CreateSolidBrush(caption_col.value)
+            if new_brush:
+                set_class_long(ctypes.c_void_p(hwnd), -10, ctypes.c_void_p(new_brush))
+                if self._win32_bg_brush:
+                    gdi32.DeleteObject(ctypes.c_void_p(self._win32_bg_brush))
+                self._win32_bg_brush = int(new_brush)
+        except Exception:
+            pass
+
+    def _set_windows_dwm_cloak(self, cloaked: bool) -> None:
+        """Menyembunyikan/menampilkan komposisi DWM secara atomik (DWMWA_CLOAK=13) agar titlebar & isi UI tampil serentak."""
+        if os.name != "nt":
+            return
+        if cloaked == self._is_dwm_cloaked:
+            return
+        try:
+            import ctypes
+
+            hwnd = int(self.winId())
+            val = ctypes.c_int(1 if cloaked else 0)
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 13, ctypes.byref(val), ctypes.sizeof(val))
+            self._is_dwm_cloaked = bool(cloaked)
+        except Exception:
+            self._is_dwm_cloaked = False
+
+    def _apply_theme_to_widgets(self, is_night_vision: bool, *, initial_startup: bool = False) -> None:
         """Menyelaraskan seluruh elemen visual, ikon, status bar, accordion, dan logo dengan tema aktif."""
+        if initial_startup and not is_night_vision:
+            # Saat startup mode Standard Dark, seluruh ikon, logo, dan accordion sudah dibuat dalam tema gelap di _build_ui().
+            # Cukup terapkan style dinamis untuk splitter, preview_layer_button, dan toolbar atas agar startup jauh lebih cepat.
+            tokens = get_theme_tokens(False)
+            if hasattr(self, "main_splitter") and self.main_splitter is not None:
+                self.main_splitter.setStyleSheet(f"QSplitter::handle {{ background-color: {tokens.border_subtle}; }}")
+            if hasattr(self, "preview_layer_button") and self.preview_layer_button is not None:
+                self.preview_layer_button.setStyleSheet(
+                    f"""
+                    QToolButton#previewLayerButton {{
+                        background-color: {tokens.bg_panel};
+                        color: {tokens.text_primary};
+                        border: 1px solid {tokens.border_subtle};
+                        border-radius: 5px;
+                        padding: 3px 8px 3px 8px;
+                        font-size: 8.5pt;
+                        font-weight: 600;
+                    }}
+                    QToolButton#previewLayerButton:hover {{
+                        background-color: {tokens.bg_surface};
+                        border-color: {tokens.accent};
+                    }}
+                    QToolButton#previewLayerButton::menu-indicator {{
+                        image: none;
+                        width: 0px;
+                    }}
+                    """
+                )
+            self._apply_top_toolbar_style(False)
+            return
+
         # 0. Ikon Jendela
         window_icon = get_app_icon(night_vision=is_night_vision)
         if not window_icon.isNull():
             self.setWindowIcon(window_icon)
 
-        # 1. Logo Header
+        # 1. Logo Header (ringkas 22px)
         if hasattr(self, "logo_label"):
-            logo_pixmap = get_header_logo_pixmap(target_height=44, night_vision=is_night_vision)
+            logo_pixmap = get_header_logo_pixmap(target_height=22, night_vision=is_night_vision)
             if not logo_pixmap.isNull():
                 self.logo_label.setPixmap(logo_pixmap)
 
-        # 2. Tombol Aksi Cepat di Header
+        # 2. Tombol Aksi Cepat di Header (HD 18px di dalam kotak 34x34)
         if hasattr(self, "btn_quick_night_vision"):
             self.btn_quick_night_vision.setIcon(
-                create_themed_vector_icon("moon", night_vision=is_night_vision, size=16)
+                create_themed_vector_icon("moon", night_vision=is_night_vision, size=18)
+            )
+        if hasattr(self, "btn_quick_ahd"):
+            self.btn_quick_ahd.setIcon(
+                create_themed_vector_icon("crosshair", night_vision=is_night_vision, size=18)
+            )
+            self._refresh_ahd_button_style()
+        if hasattr(self, "btn_ahd_conf"):
+            self.btn_ahd_conf.setIcon(
+                create_themed_vector_icon("sliders", night_vision=is_night_vision, size=18)
             )
         if hasattr(self, "btn_quick_histogram"):
             self.btn_quick_histogram.setIcon(
-                create_themed_vector_icon("bar-chart-2", night_vision=is_night_vision, size=16)
+                create_themed_vector_icon("bar-chart-2", night_vision=is_night_vision, size=18)
             )
         if hasattr(self, "btn_quick_curves"):
             self.btn_quick_curves.setIcon(
-                create_themed_vector_icon("trending-up", night_vision=is_night_vision, size=16)
+                create_themed_vector_icon("trending-up", night_vision=is_night_vision, size=18)
             )
         if hasattr(self, "btn_quick_info"):
             self.btn_quick_info.setIcon(
-                create_themed_vector_icon("info", night_vision=is_night_vision, size=16)
+                create_themed_vector_icon("info", night_vision=is_night_vision, size=18)
             )
         if hasattr(self, "btn_quick_console"):
             self.btn_quick_console.setIcon(
-                create_themed_vector_icon("terminal", night_vision=is_night_vision, size=16)
+                create_themed_vector_icon("terminal", night_vision=is_night_vision, size=18)
             )
+        if hasattr(self, "btn_quick_quantitative"):
+            self.btn_quick_quantitative.setIcon(
+                create_themed_vector_icon("quantitative", night_vision=is_night_vision, size=18)
+            )
+        self._apply_top_toolbar_style(is_night_vision)
 
         # 3. Toolbar Aksi Gambar (bawah viewer)
         action_buttons = [
@@ -1744,8 +2499,10 @@ class MainWindow(QMainWindow):
             ("flip_horizontal_button", "flip-horizontal", 20, False),
             ("flip_vertical_button", "flip-vertical", 20, False),
             ("negative_view_button", "negative-view", 20, False),
+            ("preview_layer_button", "layers", 16, False),
             ("save_result_action_button", "save", 20, False),
             ("snapshot_button", "camera", 20, False),
+            ("toggle_info_panel_button", "panel-right", 20, False),
         ]
         for attr, icon_name, icon_size, is_info in action_buttons:
             btn = getattr(self, attr, None)
@@ -1767,6 +2524,18 @@ class MainWindow(QMainWindow):
         if hasattr(self, "start_auto_process_button"):
             self.start_auto_process_button.setIcon(
                 create_themed_vector_icon("play", night_vision=is_night_vision, size=16)
+            )
+        if hasattr(self, "select_flat_button"):
+            self.select_flat_button.setIcon(
+                create_themed_vector_icon("folder-open", night_vision=is_night_vision, size=15)
+            )
+        if hasattr(self, "preview_flat_button"):
+            self.preview_flat_button.setIcon(
+                create_themed_vector_icon("eye", night_vision=is_night_vision, size=15)
+            )
+        if hasattr(self, "clear_flat_button"):
+            self.clear_flat_button.setIcon(
+                create_themed_vector_icon("trash-2", night_vision=is_night_vision, size=15)
             )
         if hasattr(self, "toggle_before_after_button"):
             self.toggle_before_after_button.setIcon(
@@ -1840,13 +2609,85 @@ class MainWindow(QMainWindow):
             if p is not None and hasattr(p, "set_night_vision"):
                 p.set_night_vision(is_night_vision)
 
+        # 9. Child Analysis Panels & Property Inspector (Global Night Vision Red Parity)
+        tokens = get_theme_tokens(is_night_vision)
+        if hasattr(self, "main_splitter") and self.main_splitter is not None:
+            self.main_splitter.setStyleSheet(f"QSplitter::handle {{ background-color: {tokens.border_subtle}; }}")
+        if hasattr(self, "preview_layer_button") and self.preview_layer_button is not None:
+            self.preview_layer_button.setStyleSheet(
+                f"""
+                QToolButton#previewLayerButton {{
+                    background-color: {tokens.bg_panel};
+                    color: {tokens.text_primary};
+                    border: 1px solid {tokens.border_subtle};
+                    border-radius: 5px;
+                    padding: 3px 8px 3px 8px;
+                    font-size: 8.5pt;
+                    font-weight: 600;
+                }}
+                QToolButton#previewLayerButton:hover {{
+                    background-color: {tokens.bg_surface};
+                    border-color: {tokens.accent};
+                }}
+                QToolButton#previewLayerButton::menu-indicator {{
+                    image: none;
+                    width: 0px;
+                }}
+                """
+            )
+        if hasattr(self, "analysis_dock") and self.analysis_dock is not None:
+            self.analysis_dock.setStyleSheet(
+                f"""
+                QDockWidget {{
+                    color: {tokens.accent};
+                    font-weight: 700;
+                    font-size: 8.5pt;
+                }}
+                QDockWidget::title {{
+                    background-color: {tokens.bg_panel};
+                    border-top: 1px solid {tokens.border_subtle};
+                    border-bottom: 1px solid {tokens.border_subtle};
+                    padding: 4px 8px;
+                }}
+                QTabWidget::pane {{
+                    border: none;
+                    background-color: {tokens.bg_canvas};
+                }}
+                QTabBar::tab {{
+                    background-color: {tokens.bg_panel};
+                    color: {tokens.text_secondary};
+                    border: 1px solid {tokens.border_subtle};
+                    border-bottom: none;
+                    padding: 4px 12px;
+                    font-size: 8.5pt;
+                }}
+                QTabBar::tab:selected {{
+                    background-color: {tokens.bg_surface};
+                    color: {tokens.accent};
+                    font-weight: 700;
+                }}
+                """
+            )
+        if self.histogram_window is not None and hasattr(self.histogram_window, "set_night_vision"):
+            self.histogram_window.set_night_vision(is_night_vision)
+        if self.curves_window is not None and hasattr(self.curves_window, "set_night_vision"):
+            self.curves_window.set_night_vision(is_night_vision)
+        if self.info_dialog is not None and hasattr(self.info_dialog, "set_night_vision"):
+            self.info_dialog.set_night_vision(is_night_vision)
+        if getattr(self, "quantitative_window", None) is not None and hasattr(self.quantitative_window, "set_night_vision"):
+            self.quantitative_window.set_night_vision(is_night_vision)
+
         # 9. Console Panel
         if hasattr(self, "console_panel") and hasattr(self.console_panel, "set_night_vision"):
             self.console_panel.set_night_vision(is_night_vision)
 
-        # 10. Dialog Help & Pembaruan
+        # 10. Dialog Help & Pembaruan + Quantitative Analysis
+        if getattr(self, "quantitative_window", None) is not None:
+            self.quantitative_window.set_night_vision(is_night_vision)
         if getattr(self, "about_dialog", None) is not None:
             self.about_dialog.apply_theme(is_night_vision)
+        if getattr(self, "quantitative_window", None) is not None:
+            self.quantitative_window.close()
         if getattr(self, "update_dialog", None) is not None:
             self.update_dialog.apply_theme(is_night_vision)
         if getattr(self, "update_notification_dialog", None) is not None:
@@ -1873,6 +2714,24 @@ class MainWindow(QMainWindow):
         self.btn_quick_console.setChecked(visible)
         self.btn_quick_console.blockSignals(False)
 
+    def toggle_info_panel(self, visible: bool | None = None) -> None:
+        """Menampilkan atau menyembunyikan panel informasi & pemrosesan kanan agar viewer lebih luas [F8]."""
+        if not hasattr(self, "info_panel_widget"):
+            return
+        if visible is None:
+            visible = not self.info_panel_widget.isVisible()
+        else:
+            visible = bool(visible)
+        self.info_panel_widget.setVisible(visible)
+        if hasattr(self, "act_toggle_info_panel"):
+            self.act_toggle_info_panel.blockSignals(True)
+            self.act_toggle_info_panel.setChecked(visible)
+            self.act_toggle_info_panel.blockSignals(False)
+        if hasattr(self, "toggle_info_panel_button"):
+            self.toggle_info_panel_button.blockSignals(True)
+            self.toggle_info_panel_button.setChecked(visible)
+            self.toggle_info_panel_button.blockSignals(False)
+
     def _on_viewer_zoom_changed(self, zoom_factor: float, is_fit_mode: bool) -> None:
         """Memperbarui persentase zoom pada status bar saat zoom gambar berubah."""
         pct = int(round(zoom_factor * 100))
@@ -1882,6 +2741,15 @@ class MainWindow(QMainWindow):
             self.status_zoom_info.setText("Zoom: 100% (1:1)")
         else:
             self.status_zoom_info.setText(f"Zoom: {pct}%")
+        last_zoom = getattr(self, "_last_logged_zoom_pct", None)
+        if hasattr(self, "viewer") and self.viewer.has_image() and last_zoom != (pct, bool(is_fit_mode)):
+            self._last_logged_zoom_pct = (pct, bool(is_fit_mode))
+            if self.log_manager.is_debug_enabled:
+                self.log_manager.debug(
+                    LogModule.VIEWER,
+                    f"Zoom viewer diperbarui: {'Fit ' if is_fit_mode else ''}{pct}%",
+                    details={"zoom_factor": round(float(zoom_factor), 4), "fit_mode": bool(is_fit_mode)},
+                )
 
     def _on_viewer_pixel_hovered(self, img_x: int, img_y: int, val_str: str) -> None:
         """Memperbarui pembacaan koordinat piksel dan nilai intensitas di status bar."""
@@ -1920,15 +2788,15 @@ class MainWindow(QMainWindow):
 
         self.viewer.set_negative_view(checked)
         if checked:
-            self.log_manager.info(
+            self.log_manager.verbose(
                 LogModule.VIEWER,
-                "Display mode switched to Negative View (non-destructive display inversion).",
+                "Mode tampilan diubah ke Negative View (inversi pratinjau non-destruktif).",
             )
             self.statusBar().showMessage("Tampilan Negative View aktif (data ilmiah tidak berubah).", 2500)
         else:
-            self.log_manager.info(
+            self.log_manager.verbose(
                 LogModule.VIEWER,
-                "Display mode restored to Normal View.",
+                "Mode tampilan dikembalikan ke Normal View.",
             )
             self.statusBar().showMessage("Tampilan Normal View aktif.", 2500)
 
@@ -1983,24 +2851,58 @@ class MainWindow(QMainWindow):
         if hasattr(self, "_original_unprocessed_qimage") and self._original_unprocessed_qimage is not None:
             self._original_unprocessed_qimage = qimage_transform_fn(self._original_unprocessed_qimage)
 
-        # 2. Update curves backup jika ada
+        # 2. Update curves backup & array aktif jika ada
         if self._curves_backup_qimage is not None:
             self._curves_backup_qimage = qimage_transform_fn(self._curves_backup_qimage)
         if self._curves_backup_scientific_data is not None:
             self._curves_backup_scientific_data = array_transform_fn(self._curves_backup_scientific_data)
+        if self._active_raw_scientific_data is not None:
+            self._active_raw_scientific_data = array_transform_fn(self._active_raw_scientific_data)
+        if self._active_demosaiced_rgb is not None:
+            self._active_demosaiced_rgb = array_transform_fn(self._active_demosaiced_rgb)
+        if self._last_stacking_result is not None and self._last_stacking_result.stacked_scientific_data is not None:
+            self._last_stacking_result = replace(
+                self._last_stacking_result,
+                stacked_scientific_data=array_transform_fn(self._last_stacking_result.stacked_scientific_data),
+                preview=(
+                    qimage_transform_fn(self._last_stacking_result.preview)
+                    if self._last_stacking_result.preview is not None and not self._last_stacking_result.preview.isNull()
+                    else self._last_stacking_result.preview
+                ),
+            )
 
-        # 3. Update pipeline previews & scientific result jika ada
+        # 3. Update pipeline previews & scientific result jika ada (immutable replace pada PipelineResult)
         if self._last_pipeline_result is not None:
-            if hasattr(self._last_pipeline_result, "previews") and self._last_pipeline_result.previews:
-                for k, prev_img in list(self._last_pipeline_result.previews.items()):
-                    if prev_img is not None and not prev_img.isNull():
-                        self._last_pipeline_result.previews[k] = qimage_transform_fn(prev_img)
-            if self._last_pipeline_result.linear_result is not None:
-                self._last_pipeline_result.linear_result = array_transform_fn(self._last_pipeline_result.linear_result)
+            pipe_res = self._last_pipeline_result
+            new_previews = dict(pipe_res.previews) if getattr(pipe_res, "previews", None) else {}
+            for k, prev_img in list(new_previews.items()):
+                if prev_img is not None and not prev_img.isNull():
+                    new_previews[k] = qimage_transform_fn(prev_img)
+            self._last_pipeline_result = replace(
+                pipe_res,
+                previews=new_previews,
+                original_data=array_transform_fn(pipe_res.original_data) if pipe_res.original_data is not None else None,
+                calibrated_data=(
+                    array_transform_fn(pipe_res.calibrated_data) if pipe_res.calibrated_data is not None else None
+                ),
+                stacked_data=array_transform_fn(pipe_res.stacked_data) if pipe_res.stacked_data is not None else None,
+                background_model=(
+                    array_transform_fn(pipe_res.background_model) if pipe_res.background_model is not None else None
+                ),
+                linear_result=array_transform_fn(pipe_res.linear_result) if pipe_res.linear_result is not None else None,
+                enhanced_result=(
+                    array_transform_fn(pipe_res.enhanced_result) if pipe_res.enhanced_result is not None else None
+                ),
+                display_result=(
+                    array_transform_fn(pipe_res.display_result) if pipe_res.display_result is not None else None
+                ),
+            )
 
         # 4. Kosongkan cache on-the-fly previews agar dihitung ulang dari data terputar
         if hasattr(self, "_on_the_fly_previews"):
             self._on_the_fly_previews.clear()
+        if hasattr(self, "_on_the_fly_preview_arrays"):
+            self._on_the_fly_preview_arrays.clear()
 
         # 5. Sinkronisasi info resolusi dan dialog/window eksternal
         sz = self.viewer.raw_image_size()
@@ -2018,11 +2920,15 @@ class MainWindow(QMainWindow):
         if not self.viewer.has_image():
             return
         t0 = time.perf_counter()
+        old_size = self.viewer.raw_image_size()
         self.viewer.rotate_cw()
+        import numpy as np
+
         self._apply_geometric_transform_to_all_layers(
             lambda img: img.transformed(QTransform().rotate(90), Qt.TransformationMode.FastTransformation),
             lambda arr: np.ascontiguousarray(np.rot90(arr, k=-1, axes=(0, 1))),
         )
+        self._on_viewer_geometry_transformed("cw", old_size.width(), old_size.height())
         dt = time.perf_counter() - t0
         self.log_manager.info(
             LogModule.VIEWER,
@@ -2037,11 +2943,15 @@ class MainWindow(QMainWindow):
         if not self.viewer.has_image():
             return
         t0 = time.perf_counter()
+        old_size = self.viewer.raw_image_size()
         self.viewer.rotate_ccw()
+        import numpy as np
+
         self._apply_geometric_transform_to_all_layers(
             lambda img: img.transformed(QTransform().rotate(-90), Qt.TransformationMode.FastTransformation),
             lambda arr: np.ascontiguousarray(np.rot90(arr, k=1, axes=(0, 1))),
         )
+        self._on_viewer_geometry_transformed("ccw", old_size.width(), old_size.height())
         dt = time.perf_counter() - t0
         self.log_manager.info(
             LogModule.VIEWER,
@@ -2056,11 +2966,15 @@ class MainWindow(QMainWindow):
         if not self.viewer.has_image():
             return
         t0 = time.perf_counter()
+        old_size = self.viewer.raw_image_size()
         self.viewer.flip_horizontal()
+        import numpy as np
+
         self._apply_geometric_transform_to_all_layers(
             lambda img: img.transformed(QTransform().scale(-1, 1)),
             lambda arr: np.ascontiguousarray(np.flip(arr, axis=1)),
         )
+        self._on_viewer_geometry_transformed("flip_h", old_size.width(), old_size.height())
         dt = time.perf_counter() - t0
         self.log_manager.info(
             LogModule.VIEWER,
@@ -2075,11 +2989,15 @@ class MainWindow(QMainWindow):
         if not self.viewer.has_image():
             return
         t0 = time.perf_counter()
+        old_size = self.viewer.raw_image_size()
         self.viewer.flip_vertical()
+        import numpy as np
+
         self._apply_geometric_transform_to_all_layers(
             lambda img: img.transformed(QTransform().scale(1, -1)),
             lambda arr: np.ascontiguousarray(np.flip(arr, axis=0)),
         )
+        self._on_viewer_geometry_transformed("flip_v", old_size.width(), old_size.height())
         dt = time.perf_counter() - t0
         self.log_manager.info(
             LogModule.VIEWER,
@@ -2089,40 +3007,110 @@ class MainWindow(QMainWindow):
         )
         self.statusBar().showMessage("Citra dibalik secara vertikal (Flip Vertical).", 2500)
 
+    def open_active_source_folder(self) -> bool:
+        """Membuka folder tempat berkas sumber aktif dan hasil penyimpanan berada di Windows Explorer."""
+        src_dir = self.storage_manager.get_source_directory()
+        if src_dir is None or not src_dir.exists():
+            self._show_error("Belum ada folder sumber aktif yang dapat dibuka.")
+            return False
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(src_dir)))
+        return True
+
+    def _sync_active_source_storage(self, sources: Path | list[Path] | None) -> None:
+        """Menyelaraskan SourceDirectoryManager & menu akses folder saat sumber aktif berubah."""
+        if sources is None:
+            self.storage_manager.clear_active_source()
+            if hasattr(self, "act_open_source_folder"):
+                self.act_open_source_folder.setEnabled(False)
+            return
+
+        ctx = self.storage_manager.switch_active_source(sources)
+        if ctx.needs_user_directory_choice and "PYTEST_CURRENT_TEST" not in os.environ:
+            chosen = QFileDialog.getExistingDirectory(
+                self,
+                "Sumber berasal dari beberapa folder berbeda — Pilih Folder Output Bersama",
+                str(Path(self._last_dir) if self._last_dir else Path.home()),
+            )
+            if chosen:
+                self.storage_manager.set_manual_batch_directory(chosen)
+        src_dir = self.storage_manager.get_source_directory()
+        if hasattr(self, "act_open_source_folder"):
+            self.act_open_source_folder.setEnabled(src_dir is not None and src_dir.exists())
+
     def take_quick_snapshot(self) -> Path | None:
-        """Mengambil tangkapan layar bersih area gambar aktif (Quick Snapshot) format PNG."""
+        """Mengambil tangkapan layar bersih area gambar aktif (Quick Snapshot) format PNG ke folder sumber."""
         t0 = time.perf_counter()
         if not self.viewer.has_image():
             self._show_error("Tidak ada gambar yang sedang ditampilkan untuk diambil snapshot.")
             return None
 
-        # Tentukan folder tujuan (folder terakhir atau folder kerja)
-        save_dir = Path(self._last_dir) if self._last_dir else Path.home()
-        if not save_dir.is_dir():
-            save_dir = Path.home()
+        target_dir = self.storage_manager.get_default_output_directory(fallback=self._last_dir)
+        ok, reason = self.storage_manager.validate_output_directory(target_dir)
+        if not ok:
+            if "PYTEST_CURRENT_TEST" in os.environ:
+                self._show_error(f"Folder sumber tidak dapat ditulisi:\n{reason}")
+                return None
+            alt_dir = QFileDialog.getExistingDirectory(
+                self,
+                f"Folder sumber tidak dapat ditulisi ({reason}) — Pilih Folder Alternatif",
+                str(Path.home()),
+            )
+            if not alt_dir:
+                return None
+            target_dir = Path(alt_dir)
+            ok2, reason2 = self.storage_manager.validate_output_directory(target_dir)
+            if not ok2:
+                self._show_error(f"Folder alternatif tidak dapat ditulisi:\n{reason2}")
+                return None
 
-        from datetime import datetime
-        now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
-        base_name = f"HILALONE_snapshot_{now_str}"
-        candidate_path = save_dir / f"{base_name}.png"
-
-        # Proteksi anti-overwrite: berikan counter _1, _2 jika ada benturan nama
-        counter = 1
-        while candidate_path.exists():
-            candidate_path = save_dir / f"{base_name}_{counter}.png"
-            counter += 1
+        candidate_path = self.storage_manager.get_export_path(
+            "snapshot",
+            "png",
+            directory=target_dir,
+            avoid_collision=True,
+        )
 
         pixmap = self.viewer.render_view_pixmap()
         if pixmap.isNull():
+            self.log_manager.error(
+                LogModule.EXPORT,
+                "Gagal merender tangkapan layar untuk Quick Snapshot.",
+                operation="quick_snapshot",
+            )
             self._show_error("Gagal merender tangkapan layar gambar.")
             return None
 
-        success = pixmap.save(str(candidate_path), "PNG")
-        if not success:
-            self._show_error(f"Gagal menyimpan snapshot ke: {candidate_path}")
+        from PySide6.QtCore import QBuffer, QIODevice
+        from hilalone.core.storage import StorageError, atomic_write_bytes
+
+        buf = QBuffer()
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        saved_mem = pixmap.save(buf, "PNG")
+        raw_png = bytes(buf.data())
+        buf.close()
+        if not saved_mem or not raw_png:
+            self._show_error("Gagal mengodekan tangkapan layar ke PNG.")
             return None
 
-        self._last_dir = str(candidate_path.parent)
+        try:
+            ctx = self.storage_manager.get_active_context()
+            candidate_path = atomic_write_bytes(
+                candidate_path,
+                raw_png,
+                allow_overwrite=False,
+                source_paths=ctx.source_paths,
+            )
+        except StorageError as err:
+            self.log_manager.error(
+                LogModule.EXPORT,
+                f"Gagal menyimpan snapshot ke '{candidate_path.name}'.",
+                str(err),
+                operation="quick_snapshot",
+                details={"target_path": str(candidate_path)},
+            )
+            self._show_error(str(err))
+            return None
+
         dt_snap = time.perf_counter() - t0
         log_output_saved(
             self.log_manager,
@@ -2130,7 +3118,7 @@ class MainWindow(QMainWindow):
             product_category="Quick Snapshot PNG",
             duration_ms=dt_snap * 1000.0,
         )
-        self.statusBar().showMessage(f"Snapshot tersimpan: {candidate_path.name}")
+        self.statusBar().showMessage(f"Snapshot saved · {candidate_path}")
         self.stacking_status_label.setText(f"Snapshot cepat tersimpan: {candidate_path.name}")
         return candidate_path
 
@@ -2161,7 +3149,7 @@ class MainWindow(QMainWindow):
             value_label.setWordWrap(True)
             value_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
             value_label.setSizePolicy(
-                QSizePolicy.Policy.Expanding,
+                QSizePolicy.Policy.Ignored,
                 QSizePolicy.Policy.Preferred,
             )
             value_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -2261,8 +3249,8 @@ class MainWindow(QMainWindow):
         self.fits_full_header_container.setVisible(checked)
 
     def _build_processing_card(self) -> AccordionSection:
-        """Membangun kartu 'B. AUTOMATED IMAGE PROCESSING' sebagai AccordionSection dengan kontrol utama dan nested accordions."""
-        card = AccordionSection("B. AUTOMATED IMAGE PROCESSING")
+        """Membangun kartu 'AUTOMATED PROCESSING' sebagai AccordionSection dengan kontrol utama dan nested accordions."""
+        card = AccordionSection("AUTOMATED PROCESSING")
         card.setObjectName("accordionSection")
         self.header_processing = card.title_label
         layout = card.content_layout
@@ -2303,20 +3291,24 @@ class MainWindow(QMainWindow):
         flat_check_row.addStretch(1)
         layout.addLayout(flat_check_row)
 
-        # Tombol Utama: Mulai Pemrosesan Otomatis & Cancel
+        # Tombol Utama: Mulai Proses & Cancel (ringkas)
         auto_action_row = QHBoxLayout()
-        auto_action_row.setSpacing(8)
-        self.start_auto_process_button = QPushButton("Mulai Pemrosesan Otomatis")
+        auto_action_row.setSpacing(6)
+        self.start_auto_process_button = QPushButton("Mulai Proses")
         self.start_auto_process_button.setObjectName("startAutoProcessButton")
         self.start_auto_process_button.setIcon(
-            create_themed_vector_icon("play", night_vision=self._is_night_vision, size=16)
+            create_themed_vector_icon("play", night_vision=self._is_night_vision, size=15)
         )
-        self.start_auto_process_button.setIconSize(QSize(16, 16))
+        self.start_auto_process_button.setIconSize(QSize(15, 15))
+        self.start_auto_process_button.setMinimumHeight(30)
+        self.start_auto_process_button.setToolTip("Jalankan pipeline Automated Hilal Processing pada citra aktif")
         self.start_auto_process_button.setEnabled(False)
         self.start_auto_process_button.clicked.connect(self._on_start_auto_process_clicked)
 
         self.cancel_pipeline_button = QPushButton("Cancel")
         self.cancel_pipeline_button.setObjectName("secondaryButton")
+        self.cancel_pipeline_button.setMinimumHeight(30)
+        self.cancel_pipeline_button.setToolTip("Batalkan proses pipeline yang sedang berjalan")
         self.cancel_pipeline_button.setEnabled(False)
         self.cancel_pipeline_button.clicked.connect(self.cancel_automated_pipeline)
 
@@ -2337,10 +3329,12 @@ class MainWindow(QMainWindow):
         self.cancel_stacking_button.setVisible(False)
         self.cancel_stacking_button.clicked.connect(self.cancel_stacking)
 
-        # Progress bar & status proses pipeline
+        # Progress bar ramping (6 px) & status proses pipeline
         self.stacking_progress_bar = QProgressBar()
         self.stacking_progress_bar.setRange(0, 100)
         self.stacking_progress_bar.setValue(0)
+        self.stacking_progress_bar.setFixedHeight(6)
+        self.stacking_progress_bar.setTextVisible(False)
         self.stacking_progress_bar.setVisible(False)
         layout.addWidget(self.stacking_progress_bar)
 
@@ -2354,8 +3348,11 @@ class MainWindow(QMainWindow):
         # =====================================================================
         self.nested_accordion_group = AccordionGroup(exclusive=True)
 
-        # 1. Nested: Pengaturan Lanjutan (Advanced Settings)
-        self.acc_nested_adv_settings = AccordionSection("Pengaturan Lanjutan (Advanced Settings)", is_nested=True)
+        # 1. Nested: Pengaturan Lanjutan
+        self.acc_nested_adv_settings = AccordionSection("Pengaturan Lanjutan", is_nested=True)
+        self.acc_nested_adv_settings.setToolTip(
+            "Pengaturan Lanjutan (Advanced Settings) — Konfigurasi background extraction, enhancement, dan profil."
+        )
         self.adv_settings_toggle = self.acc_nested_adv_settings.header_button
 
         self.adv_settings_container = QFrame()
@@ -2374,10 +3371,13 @@ class MainWindow(QMainWindow):
         bg_meth_lbl.setObjectName("infoKey")
         bg_meth_lbl.setMinimumWidth(64)
         self.adv_bg_method_combo = QComboBox()
-        self.adv_bg_method_combo.addItem("Polinomial Derajat 1", BackgroundModelMethod.POLYNOMIAL_DEG_1.value)
-        self.adv_bg_method_combo.addItem("Polinomial Derajat 2", BackgroundModelMethod.POLYNOMIAL_DEG_2.value)
-        self.adv_bg_method_combo.addItem("Thin Plate Spline RBF", BackgroundModelMethod.TPS_RBF.value)
-        self.adv_bg_method_combo.addItem("Automatic Robust Mesh RBF", BackgroundModelMethod.AUTO_ROBUST_RBF.value)
+        self.adv_bg_method_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.adv_bg_method_combo.setMinimumContentsLength(8)
+        self.adv_bg_method_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.adv_bg_method_combo.addItem("Polinomial 1", BackgroundModelMethod.POLYNOMIAL_DEG_1.value)
+        self.adv_bg_method_combo.addItem("Polinomial 2", BackgroundModelMethod.POLYNOMIAL_DEG_2.value)
+        self.adv_bg_method_combo.addItem("TPS RBF", BackgroundModelMethod.TPS_RBF.value)
+        self.adv_bg_method_combo.addItem("Auto Robust RBF", BackgroundModelMethod.AUTO_ROBUST_RBF.value)
         self.adv_bg_method_combo.setCurrentIndex(0)
         self.adv_bg_method_combo.currentIndexChanged.connect(lambda: self._update_processing_accordion_summary())
         bg_meth_row.addWidget(bg_meth_lbl)
@@ -2399,6 +3399,9 @@ class MainWindow(QMainWindow):
         enh_clip_lbl.setObjectName("infoKey")
         enh_clip_lbl.setMinimumWidth(64)
         self.adv_clahe_clip_combo = QComboBox()
+        self.adv_clahe_clip_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.adv_clahe_clip_combo.setMinimumContentsLength(8)
+        self.adv_clahe_clip_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.adv_clahe_clip_combo.addItem("0.008 (Sangat Ringan)", 0.008)
         self.adv_clahe_clip_combo.addItem("0.012 (Ringan)", 0.012)
         self.adv_clahe_clip_combo.addItem("0.016 (Moderat)", 0.016)
@@ -2418,118 +3421,123 @@ class MainWindow(QMainWindow):
         hist_meth_lbl.setObjectName("infoKey")
         hist_meth_lbl.setMinimumWidth(64)
         self.adv_stretch_combo = QComboBox()
+        self.adv_stretch_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.adv_stretch_combo.setMinimumContentsLength(8)
+        self.adv_stretch_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.adv_stretch_combo.addItem("Linear + MTF", StretchMethod.LINEAR_MTF.value)
         self.adv_stretch_combo.addItem("Asinh + MTF", StretchMethod.ASINH_MTF.value)
         self.adv_stretch_combo.addItem("Adaptive Asinh + MTF", StretchMethod.ADAPTIVE_ASINH_MTF.value)
-        self.adv_stretch_combo.addItem("GHS + MTF (Generalized Hyperbolic)", StretchMethod.GHS_MTF.value)
+        self.adv_stretch_combo.addItem("GHS + MTF", StretchMethod.GHS_MTF.value)
         self.adv_stretch_combo.setCurrentIndex(0)
         self.adv_stretch_combo.currentIndexChanged.connect(lambda: self._update_processing_accordion_summary())
         hist_meth_row.addWidget(hist_meth_lbl)
         hist_meth_row.addWidget(self.adv_stretch_combo, 1)
         adv_layout.addLayout(hist_meth_row)
 
-        self.adv_settings_container.setVisible(True)
         self.acc_nested_adv_settings.content_layout.addWidget(self.adv_settings_container)
+        self.adv_settings_container.setVisible(True)
         self.nested_accordion_group.add_section(self.acc_nested_adv_settings)
         layout.addWidget(self.acc_nested_adv_settings)
 
-        # 2. Nested: Kalibrasi Flat-Field
+        # 2. Nested: Kalibrasi Flat-Field (ringkas, tanpa overflow horizontal, tombol icon-only + info tergabung)
         self.acc_nested_flat_calib = AccordionSection("Kalibrasi Flat-Field", is_nested=True)
         flat_calib_box = QFrame()
         flat_calib_box.setObjectName("fullHeaderBox")
         flat_calib_layout = QVBoxLayout(flat_calib_box)
-        flat_calib_layout.setContentsMargins(8, 8, 8, 8)
+        flat_calib_layout.setContentsMargins(6, 6, 6, 6)
         flat_calib_layout.setSpacing(6)
 
         flat_type_row = QHBoxLayout()
         flat_type_row.setSpacing(6)
-        flat_type_lbl = QLabel("Jenis Flat:")
-        flat_type_lbl.setObjectName("infoKey")
-        flat_type_lbl.setMinimumWidth(68)
+        # Dropdown Jenis Flat disembunyikan (pemilihan flat kini universal lewat 1 ikon folder)
         self.flat_input_type_combo = QComboBox()
-        self.flat_input_type_combo.addItem(
-            "Single Master Flat (FITS / TIFF / RAW / PNG / JPEG)", "single"
-        )
-        self.flat_input_type_combo.addItem(
-            "Flat Frame Sequence — Multiple Images", "multi_files"
-        )
-        self.flat_input_type_combo.addItem(
-            "Flat Frame Sequence — Folder", "folder"
-        )
-        self.flat_input_type_combo.addItem(
-            "Flat Frame Sequence — Video (AVI / MP4 / MOV)", "video"
-        )
-        self.flat_input_type_combo.addItem(
-            "Flat Frame Sequence — SER (.SER)", "ser"
-        )
+        self.flat_input_type_combo.addItem("Single Flat", "single")
+        self.flat_input_type_combo.addItem("Multi Gambar", "multi_files")
+        self.flat_input_type_combo.addItem("Folder", "folder")
+        self.flat_input_type_combo.addItem("Video (AVI/MP4)", "video")
+        self.flat_input_type_combo.addItem("SER Video", "ser")
+        self.flat_input_type_combo.setVisible(False)
         self.flat_input_type_combo.setEnabled(False)
-        self.flat_input_type_combo.currentIndexChanged.connect(lambda: self._update_processing_accordion_summary())
-        flat_type_row.addWidget(flat_type_lbl)
-        flat_type_row.addWidget(self.flat_input_type_combo, 1)
-        flat_calib_layout.addLayout(flat_type_row)
 
-        flat_btn_row = QHBoxLayout()
-        flat_btn_row.setSpacing(6)
-        self.select_flat_button = QPushButton("Select Master Flat...")
+        # Tombol Aksi Flat berbentuk ICON-ONLY seragam (32x32)
+        self.select_flat_button = QPushButton("")
         self.select_flat_button.setObjectName("secondaryButton")
+        self.select_flat_button.setIcon(create_themed_vector_icon("folder-open", night_vision=self._is_night_vision, size=16))
+        self.select_flat_button.setIconSize(QSize(16, 16))
+        self.select_flat_button.setFixedSize(32, 32)
+        self.select_flat_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.select_flat_button.setToolTip("Pilih Master Flat (Single Gambar, Multi-Gambar, Video AVI/MP4/MOV, atau SER)")
+        self.select_flat_button.setAccessibleName("Pilih Master Flat")
         self.select_flat_button.setEnabled(False)
         self.select_flat_button.clicked.connect(self.select_master_flat_dialog)
 
-        # Fitur kalibrasi flat mandiri disembunyikan; kalibrasi terintegrasi di 'Mulai Pemrosesan Otomatis'
+        # Fitur kalibrasi flat mandiri disembunyikan; kalibrasi terintegrasi di 'Mulai Proses'
         self.start_calibration_button = QPushButton("Start Calibration")
         self.start_calibration_button.setObjectName("secondaryButton")
         self.start_calibration_button.setEnabled(False)
         self.start_calibration_button.setVisible(False)
         self.start_calibration_button.clicked.connect(self.start_flat_calibration)
 
-        self.preview_flat_button = QPushButton("Preview Flat")
+        self.preview_flat_button = QPushButton("")
         self.preview_flat_button.setObjectName("secondaryButton")
+        self.preview_flat_button.setIcon(create_themed_vector_icon("eye", night_vision=self._is_night_vision, size=16))
+        self.preview_flat_button.setIconSize(QSize(16, 16))
+        self.preview_flat_button.setFixedSize(32, 32)
+        self.preview_flat_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.preview_flat_button.setToolTip("Pratinjau Master Flat")
+        self.preview_flat_button.setAccessibleName("Pratinjau Master Flat")
         self.preview_flat_button.setEnabled(False)
         self.preview_flat_button.clicked.connect(self.preview_master_flat)
 
-        self.clear_flat_button = QPushButton("Remove Flat")
+        self.clear_flat_button = QPushButton("")
         self.clear_flat_button.setObjectName("secondaryButton")
+        self.clear_flat_button.setIcon(create_themed_vector_icon("trash-2", night_vision=self._is_night_vision, size=16))
+        self.clear_flat_button.setIconSize(QSize(16, 16))
+        self.clear_flat_button.setFixedSize(32, 32)
+        self.clear_flat_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clear_flat_button.setToolTip("Hapus Master Flat")
+        self.clear_flat_button.setAccessibleName("Hapus Master Flat")
         self.clear_flat_button.setEnabled(False)
         self.clear_flat_button.clicked.connect(self.clear_master_flat)
 
-        flat_btn_row.addWidget(self.select_flat_button, 1)
-        flat_btn_row.addWidget(self.preview_flat_button, 0)
-        flat_btn_row.addWidget(self.clear_flat_button, 0)
-        flat_calib_layout.addLayout(flat_btn_row)
+        flat_type_row.addWidget(self.select_flat_button)
+        flat_type_row.addWidget(self.preview_flat_button)
+        flat_type_row.addWidget(self.clear_flat_button)
+        flat_type_row.addStretch(1)
+        flat_calib_layout.addLayout(flat_type_row)
 
         self.flat_file_label = QLabel("Master Flat: Tidak digunakan")
         self.flat_file_label.setObjectName("infoKey")
         self.flat_file_label.setWordWrap(True)
+        self.flat_file_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         flat_calib_layout.addWidget(self.flat_file_label)
 
-        self.acc_nested_flat_calib.content_layout.addWidget(flat_calib_box)
-        self.nested_accordion_group.add_section(self.acc_nested_flat_calib)
-        layout.addWidget(self.acc_nested_flat_calib)
-
-        # 3. Nested: Informasi Master Flat
-        self.acc_nested_flat_info = AccordionSection("Informasi Master Flat", is_nested=True)
+        # Detail Informasi Master Flat digabungkan langsung ke dalam Kalibrasi Flat-Field (tidak bertele-tele)
         self.flat_details_container = QFrame()
         self.flat_details_container.setObjectName("fullHeaderBox")
         flat_det_layout = QVBoxLayout(self.flat_details_container)
-        flat_det_layout.setContentsMargins(8, 8, 8, 8)
-        flat_det_layout.setSpacing(4)
-
-        flat_det_title = QLabel("INFORMASI MASTER FLAT")
-        flat_det_title.setObjectName("subSectionHeader")
-        flat_det_layout.addWidget(flat_det_title)
+        flat_det_layout.setContentsMargins(6, 6, 6, 6)
+        flat_det_layout.setSpacing(3)
 
         flat_det_grid = QGridLayout()
         self._populate_key_value_grid(
             flat_det_grid,
             _PROC_FLAT_ROWS,
-            key_min_width=106,
+            key_min_width=92,
             target_keys=self._proc_keys,
             target_values=self._proc_values,
         )
         flat_det_layout.addLayout(flat_det_grid)
+        flat_calib_layout.addWidget(self.flat_details_container)
         self.flat_details_container.setVisible(True)
-        self.acc_nested_flat_info.content_layout.addWidget(self.flat_details_container)
-        self.nested_accordion_group.add_section(self.acc_nested_flat_info)
+
+        self.acc_nested_flat_calib.content_layout.addWidget(flat_calib_box)
+        self.nested_accordion_group.add_section(self.acc_nested_flat_calib)
+        layout.addWidget(self.acc_nested_flat_calib)
+
+        # 3. Nested: Informasi Master Flat (dipertahankan hidden demi kompatibilitas atribut; isinya sudah tergabung di atas)
+        self.acc_nested_flat_info = AccordionSection("Informasi Master Flat", is_nested=True)
+        self.acc_nested_flat_info.setVisible(False)
         layout.addWidget(self.acc_nested_flat_info)
 
         # 4. Nested: Tampilan Pratinjau (Preview Controls)
@@ -2573,9 +3581,11 @@ class MainWindow(QMainWindow):
         self.toggle_before_after_button.clicked.connect(self._on_toggle_before_after_clicked)
         prev_ctrl_layout.addWidget(self.toggle_before_after_button)
 
-        self.preview_controls_box.setVisible(True)
         self.acc_nested_preview.content_layout.addWidget(self.preview_controls_box)
+        self.preview_controls_box.setVisible(True)
         self.nested_accordion_group.add_section(self.acc_nested_preview)
+        # Disembunyikan dari panel kanan karena Preview Layer Selector kini di Viewer Toolbar
+        self.acc_nested_preview.setVisible(False)
         layout.addWidget(self.acc_nested_preview)
 
         # 5. Nested: Histogram Sebelum & Sesudah (disembunyikan dari UI; analisis histogram lengkap tersedia di jendela Histogram)
@@ -2664,8 +3674,8 @@ class MainWindow(QMainWindow):
         save_btn_layout.addWidget(self.save_result_button)
         res_layout.addLayout(save_btn_layout)
 
-        self.stacking_result_container.setVisible(True)
         self.acc_nested_results.content_layout.addWidget(self.stacking_result_container)
+        self.stacking_result_container.setVisible(True)
         self.nested_accordion_group.add_section(self.acc_nested_results)
         layout.addWidget(self.acc_nested_results)
 
@@ -2680,7 +3690,7 @@ class MainWindow(QMainWindow):
         self.info_panel = QFrame()
         self.info_panel.setObjectName("infoPanel")
         self.info_panel.setMinimumWidth(340)
-        self.info_panel.setMaximumWidth(440)
+        self.info_panel.setMaximumWidth(450)
         self.info_panel.setSizePolicy(
             QSizePolicy.Policy.Preferred,
             QSizePolicy.Policy.Expanding,
@@ -2711,16 +3721,16 @@ class MainWindow(QMainWindow):
         content_layout.setContentsMargins(0, 0, 4, 0)
         content_layout.setSpacing(6)
 
-        # 5 Bagian Utama Accordion
+        # 5 Bagian Utama Accordion (judul ringkas & bersih)
         self.section_input_sequence, self.header_input_sequence = self._create_section_card(
-            "A. INPUT & SEQUENCE", _SECTION_A_ROWS
+            "INPUT & SEQUENCE", _SECTION_A_ROWS
         )
         self.section_processing = self._build_processing_card()
         self.section_image_info, self.header_image_info = self._create_section_card(
-            "C. IMAGE INFORMATION", _SECTION_B_ROWS
+            "INFO CITRA", _SECTION_B_ROWS
         )
         self.section_sensor_info, self.header_sensor_info = self._create_section_card(
-            "D. SENSOR INFORMATION", _SECTION_C_ROWS
+            "SENSOR", _SECTION_C_ROWS
         )
         self.section_camera_metadata, self.header_camera_metadata = self._create_section_card(
             "Metadata RAW", _SECTION_RAW_ROWS
@@ -2990,6 +4000,7 @@ class MainWindow(QMainWindow):
             )
             self._show_error(str(err))
             return False
+        self._sync_active_source_storage(p)
         self.log_manager.set_source_directory(p.parent)
         return self._finalize_sequence_open(report.warnings, elapsed_sec=time.perf_counter() - t0)
 
@@ -3060,6 +4071,7 @@ class MainWindow(QMainWindow):
             )
             self._show_error(str(err))
             return False
+        self._sync_active_source_storage(p)
         self.log_manager.set_source_directory(p.parent)
         return self._finalize_sequence_open(report.warnings, elapsed_sec=time.perf_counter() - t0)
 
@@ -3158,9 +4170,11 @@ class MainWindow(QMainWindow):
             return False
 
         self.log_manager.clear_active_run_context()
+        self._sync_active_source_storage(path)
         self.log_manager.set_source_directory(path.parent)
         self._curve_applied_in_session = False
         self._last_stacking_result = None
+        self._reset_flat_on_image_change()
         self._current_file_name = loaded.info.file_name
         self._current_info = loaded.info
         self._refresh_sequence_controls()
@@ -3169,7 +4183,23 @@ class MainWindow(QMainWindow):
         self._active_original_qimage = loaded.preview.copy()
         self._original_unprocessed_qimage = loaded.preview.copy()
         self._on_the_fly_previews = {}
+        self._on_the_fly_preview_arrays = {}
+        self._active_raw_scientific_data = loaded.scientific_data
+        self._active_demosaiced_rgb = getattr(loaded, "demosaiced_rgb", None)
+        from hilalone.processing.stacking.validator import extract_frame_cfa_info
+
+        is_cfa, cfa_pat = extract_frame_cfa_info(loaded.info)
+        self._active_is_cfa_mosaic = bool(is_cfa)
+        self._active_cfa_pattern_str = cfa_pat
+        self._active_source_subindex_tag = (
+            f"page={page_index if page_index is not None else -1};"
+            f"hdu={hdu_index if hdu_index is not None else -1}"
+        )
+        self._ahd_view_d4 = (0, False)
+        self._ahd_curves_active = False
+        self._ahd_viewing_layer = "INPUT"
         self.viewer.set_image(loaded.preview, loaded.scientific_data)
+        self._reset_ahd_to_off(reason=f"citra diganti ke '{loaded.info.file_name}'")
         if self.curves_window is not None and self.curves_window.isVisible():
             self.curves_window.set_source_data(loaded.scientific_data, loaded.preview, loaded.info.file_name)
         if self.info_dialog is not None and self.info_dialog.isVisible():
@@ -3241,6 +4271,7 @@ class MainWindow(QMainWindow):
             )
             self._show_error(str(err))
             return False
+        self._sync_active_source_storage(folder)
         self.log_manager.set_source_directory(folder)
         return self._finalize_sequence_open(report.warnings, elapsed_sec=time.perf_counter() - t0)
 
@@ -3283,13 +4314,17 @@ class MainWindow(QMainWindow):
             self._show_error(str(err))
             return False
         if raw_paths:
-            self.log_manager.set_source_directory(raw_paths[0].parent)
+            self._sync_active_source_storage(raw_paths)
+            eff_dir = self.storage_manager.get_source_directory() or raw_paths[0].parent
+            self.log_manager.set_source_directory(eff_dir)
         return self._finalize_sequence_open(report.warnings, elapsed_sec=time.perf_counter() - t0)
 
     def _finalize_sequence_open(self, warnings: tuple[str, ...], elapsed_sec: float = 0.0) -> bool:
         self.log_manager.clear_active_run_context()
         self._curve_applied_in_session = False
         self._last_stacking_result = None
+        self._reset_flat_on_image_change()
+        self._reset_ahd_to_off(reason="sequence/berkas baru dibuka")
         self._refresh_sequence_controls()
         self._refresh_processing_controls()
         self.close_button.setEnabled(self.sequence_manager.frame_count > 0)
@@ -3349,9 +4384,23 @@ class MainWindow(QMainWindow):
 
         entry = entries[index]
         if entry.status == FrameStatus.ERROR:
+            self._active_raw_scientific_data = None
+            self._active_demosaiced_rgb = None
+            self._active_is_cfa_mosaic = False
+            self._active_cfa_pattern_str = None
+            self._ahd_view_d4 = (0, False)
+            self._ahd_curves_active = False
+            self._ahd_viewing_layer = "INPUT"
             self.viewer.clear_image()
+            self._reset_ahd_to_off(reason=f"frame #{index + 1} gagal dimuat")
             self._show_error_entry_info(entry)
             msg = "; ".join(entry.issues) if entry.issues else "Berkas rusak atau tidak dapat dibaca."
+            self.log_manager.error(
+                LogModule.INPUT,
+                f"Gagal memuat frame #{index + 1} ('{entry.file_name}'): {msg}",
+                operation="select_sequence_frame",
+                details={"frame_index": index, "filename": entry.file_name},
+            )
             self.statusBar().showMessage(f"Frame [{index + 1}/{len(entries)}] GAGAL DIBACA: {entry.file_name}")
             if show_error_dialog:
                 self._show_error(f"Frame [{index + 1}/{len(entries)}] '{entry.file_name}':\n{msg}")
@@ -3360,8 +4409,24 @@ class MainWindow(QMainWindow):
         try:
             loaded = self.sequence_manager.load_frame(index)
         except ImageReadError as err:
+            self._active_raw_scientific_data = None
+            self._active_demosaiced_rgb = None
+            self._active_is_cfa_mosaic = False
+            self._active_cfa_pattern_str = None
+            self._ahd_view_d4 = (0, False)
+            self._ahd_curves_active = False
+            self._ahd_viewing_layer = "INPUT"
             self.viewer.clear_image()
+            self._reset_ahd_to_off(reason=f"frame #{index + 1} gagal dibaca")
             self._show_error_entry_info(entry)
+            self.log_manager.error(
+                LogModule.INPUT,
+                f"Gagal membaca frame #{index + 1} ('{entry.file_name}').",
+                str(err),
+                exc=err,
+                operation="load_sequence_frame",
+                details={"frame_index": index, "filename": entry.file_name},
+            )
             if show_error_dialog:
                 self._show_error(str(err))
             return False
@@ -3372,7 +4437,20 @@ class MainWindow(QMainWindow):
         self._active_original_qimage = loaded.preview.copy()
         self._original_unprocessed_qimage = loaded.preview.copy()
         self._on_the_fly_previews = {}
+        self._on_the_fly_preview_arrays = {}
+        self._active_raw_scientific_data = loaded.scientific_data
+        self._active_demosaiced_rgb = getattr(loaded, "demosaiced_rgb", None)
+        from hilalone.processing.stacking.validator import extract_frame_cfa_info
+
+        is_cfa, cfa_pat = extract_frame_cfa_info(loaded.info)
+        self._active_is_cfa_mosaic = bool(is_cfa)
+        self._active_cfa_pattern_str = cfa_pat
+        self._active_source_subindex_tag = ""
+        self._ahd_view_d4 = (0, False)
+        self._ahd_curves_active = False
+        self._ahd_viewing_layer = "INPUT"
         self.viewer.set_image(loaded.preview, loaded.scientific_data)
+        self._reset_ahd_to_off(reason=f"citra diganti ke '{loaded.info.file_name}'")
         if self.curves_window is not None and self.curves_window.isVisible():
             self.curves_window.set_source_data(loaded.scientific_data, loaded.preview, loaded.info.file_name)
         if self.info_dialog is not None and self.info_dialog.isVisible():
@@ -3484,6 +4562,7 @@ class MainWindow(QMainWindow):
             self.nested_accordion_group.collapse_all()
         self._last_pipeline_result = None
         self._last_stacking_result = None
+        self._reset_flat_on_image_change()
         self._current_protected_roi = None
         self.viewer.set_roi_rect(None)
         self.viewer.roi_selection_enabled = False
@@ -3502,6 +4581,16 @@ class MainWindow(QMainWindow):
         self._active_original_qimage = None
         self._original_unprocessed_qimage = None
         self._on_the_fly_previews = {}
+        self._on_the_fly_preview_arrays = {}
+        self._active_raw_scientific_data = None
+        self._active_demosaiced_rgb = None
+        self._active_is_cfa_mosaic = False
+        self._active_cfa_pattern_str = None
+        self._active_source_subindex_tag = ""
+        self._ahd_view_d4 = (0, False)
+        self._ahd_viewing_layer = "INPUT"
+        self._ahd_curves_active = False
+        self._reset_ahd_on_image_closed()
         if self.curves_window is not None and self.curves_window.isVisible():
             self.curves_window.set_source_data(None, None, "Tidak ada gambar")
         self._refresh_processing_controls()
@@ -3525,6 +4614,7 @@ class MainWindow(QMainWindow):
             self.histogram_window.set_image_data(None, "Tidak ada gambar")
 
         dt = time.perf_counter() - t0
+        self._sync_active_source_storage(None)
         self.log_manager.set_source_directory(None)
         self.log_manager.clear_active_run_context()
         self.log_manager.info(
@@ -4035,12 +5125,22 @@ class MainWindow(QMainWindow):
     def _on_profile_combo_changed(self, _index: int) -> None:
         self._refresh_processing_controls()
 
+    def _reset_flat_on_image_change(self) -> None:
+        """Mereset status & informasi kalibrasi Master Flat secara otomatis saat berganti citra."""
+        if hasattr(self, "flat_checkbox") and self.flat_checkbox.isChecked():
+            self.flat_checkbox.blockSignals(True)
+            self.flat_checkbox.setChecked(False)
+            self.flat_checkbox.blockSignals(False)
+        self.clear_master_flat()
+
     def _on_flat_checkbox_toggled(self, checked: bool) -> None:
         self.log_manager.timeline_tracker.record_user_action(
             "APPLY_FLAT_ENABLED" if checked else "APPLY_FLAT_DISABLED",
             module="CALIBRATION",
             details={"enabled": bool(checked)},
         )
+        if not checked:
+            self.clear_master_flat()
         is_running = self._is_stacking_running() or self._is_pipeline_running()
         self.flat_input_type_combo.setEnabled(checked and not is_running)
         self.select_flat_button.setEnabled(checked and not is_running)
@@ -4066,69 +5166,28 @@ class MainWindow(QMainWindow):
         )
 
     def select_master_flat_dialog(self) -> None:
-        """Membuka dialog pemilih Single Master Flat atau Flat Frame Sequence sesuai pilihan pengguna."""
-        flat_mode = str(self.flat_input_type_combo.currentData() or "single")
-        if flat_mode == "multi_files":
-            file_paths, _ = QFileDialog.getOpenFileNames(
-                self,
-                "Pilih Berkas-Berkas Flat Frame Sequence",
-                self._last_dir,
-                self._file_dialog_filter(),
-            )
-            if not file_paths:
-                return
-            self._last_dir = str(Path(file_paths[0]).parent)
-            self.set_master_flat_sequence(file_paths, source_kind="files")
-            return
-
-        if flat_mode == "folder":
-            folder = QFileDialog.getExistingDirectory(
-                self,
-                "Pilih Folder Flat Frame Sequence",
-                self._last_dir,
-            )
-            if not folder:
-                return
-            self._last_dir = folder
-            self.set_master_flat_sequence(folder, source_kind="folder")
-            return
-
-        if flat_mode == "video":
-            file_path, _ = QFileDialog.getOpenFileName(
-                self,
-                "Pilih Video Flat Frame Sequence (.AVI, .MP4, .MOV)",
-                self._last_dir,
-                self._video_file_dialog_filter(),
-            )
-            if not file_path:
-                return
-            self._last_dir = str(Path(file_path).parent)
-            self.set_master_flat_sequence(file_path, source_kind="video")
-            return
-
-        if flat_mode == "ser":
-            file_path, _ = QFileDialog.getOpenFileName(
-                self,
-                "Pilih Berkas SER Flat Frame Sequence (.SER)",
-                self._last_dir,
-                self._ser_file_dialog_filter(),
-            )
-            if not file_path:
-                return
-            self._last_dir = str(Path(file_path).parent)
-            self.set_master_flat_sequence(file_path, source_kind="ser")
-            return
-
-        file_path, _ = QFileDialog.getOpenFileName(
+        """Dialog universal pemilih Master Flat: otomatis mendeteksi Single, Multi-Gambar, Video, atau SER."""
+        file_paths, _ = QFileDialog.getOpenFileNames(
             self,
-            "Pilih Master Flat (FITS, TIFF, RAW, PNG, JPEG, AVI, MP4, MOV, SER)",
+            "Pilih Master Flat (Single Gambar, Multi-Gambar, Video AVI/MP4/MOV, atau SER)",
             self._last_dir,
             self._all_flat_file_dialog_filter(),
         )
-        if not file_path:
+        if not file_paths:
             return
-        self._last_dir = str(Path(file_path).parent)
-        self.set_master_flat_path(file_path)
+        self._last_dir = str(Path(file_paths[0]).parent)
+        if len(file_paths) > 1:
+            self.set_master_flat_sequence(file_paths, source_kind="files")
+            return
+
+        single_path = Path(file_paths[0])
+        ext = single_path.suffix.lower().lstrip(".")
+        if ext in VIDEO_EXTENSIONS:
+            self.set_master_flat_sequence(str(single_path), source_kind="video")
+        elif ext in SER_EXTENSIONS:
+            self.set_master_flat_sequence(str(single_path), source_kind="ser")
+        else:
+            self.set_master_flat_path(str(single_path))
 
     def set_master_flat_path(
         self,
@@ -4156,6 +5215,8 @@ class MainWindow(QMainWindow):
             details={"filename": p.name},
         )
         try:
+            from hilalone.processing.stacking import load_master_flat_auto
+
             loaded_flat = load_master_flat_auto(
                 p,
                 page_index=page_index,
@@ -4202,6 +5263,8 @@ class MainWindow(QMainWindow):
         """Membuat dan menetapkan Master Flat dari sequence frame flat (Multiple Images, Folder, Video, SER)."""
         t0 = time.perf_counter()
         try:
+            from hilalone.processing.stacking import load_master_flat_from_sequence
+
             loaded_flat = load_master_flat_from_sequence(
                 source,
                 source_kind=source_kind,
@@ -4369,11 +5432,14 @@ class MainWindow(QMainWindow):
             self._refresh_processing_controls(preserve_status_label=True)
 
     def clear_master_flat(self) -> None:
-        """Menghapus pilihan berkas/sequence Master Flat."""
+        """Menghapus pilihan berkas/sequence Master Flat beserta seluruh informasi detailnya."""
         had_flat = self._loaded_master_flat is not None
         self._loaded_master_flat = None
         self._master_flat_path = None
         self.flat_file_label.setText("Master Flat: Tidak digunakan")
+        for key, _lbl in _PROC_FLAT_ROWS:
+            if key in self._proc_values:
+                self._proc_values[key].setText(EMPTY_VALUE)
         self.preview_flat_button.setEnabled(False)
         self.clear_flat_button.setEnabled(False)
         self._refresh_processing_controls()
@@ -4400,6 +5466,9 @@ class MainWindow(QMainWindow):
         ref_info = entries[ref_idx].info
         if ref_info is None:
             return None
+
+        from hilalone.processing.stacking import check_flat_compatibility
+        from hilalone.processing.stacking.validator import extract_frame_cfa_info
 
         ref_is_cfa, ref_cfa_pat = extract_frame_cfa_info(ref_info)
         return check_flat_compatibility(
@@ -4442,6 +5511,8 @@ class MainWindow(QMainWindow):
             f"dtype: {lf.dtype_str} ({bd_txt})"
         )
 
+        from hilalone.processing.stacking.flat_calibration import compute_flat_pixel_statistics
+
         (
             med_val,
             _mean_val,
@@ -4462,6 +5533,8 @@ class MainWindow(QMainWindow):
             compat_txt = "KOMPATIBEL (Dimensi, kanal, dan domain sensor cocok)"
         else:
             compat_txt = compat.status_text
+
+        from hilalone.processing.stacking.flat_calibration import NORMALIZATION_FORMULA_TEXT
 
         norm_txt = f"Siap ({NORMALIZATION_FORMULA_TEXT} | Median awal: {med_val:.4g})"
         inv_txt = (
@@ -4569,6 +5642,8 @@ class MainWindow(QMainWindow):
 
         if not hasattr(self, "_on_the_fly_previews"):
             self._on_the_fly_previews = {}
+        if not hasattr(self, "_on_the_fly_preview_arrays"):
+            self._on_the_fly_preview_arrays = {}
 
         if mode in self._on_the_fly_previews:
             return self._on_the_fly_previews[mode]
@@ -4579,21 +5654,25 @@ class MainWindow(QMainWindow):
                 from hilalone.processing.histogram_engine import run_histogram_transformation
                 res = run_histogram_transformation(raw_data, config=prof)
                 self._on_the_fly_previews[mode] = res.display_preview
+                self._on_the_fly_preview_arrays[mode] = res.display_data
                 return res.display_preview
             elif mode == PreviewMode.ENHANCED:
                 from hilalone.processing.enhancement_engine import run_image_enhancement
                 res = run_image_enhancement(raw_data, config=prof)
                 self._on_the_fly_previews[mode] = res.enhanced_preview
+                self._on_the_fly_preview_arrays[mode] = res.enhanced_data
                 return res.enhanced_preview
             elif mode == PreviewMode.BACKGROUND_MODEL:
                 from hilalone.processing.background_engine import run_background_extraction
                 res = run_background_extraction(raw_data, config=prof)
                 self._on_the_fly_previews[mode] = res.model_preview
+                self._on_the_fly_preview_arrays[mode] = res.background_model
                 return res.model_preview
             elif mode == PreviewMode.BACKGROUND_CORRECTED:
                 from hilalone.processing.background_engine import run_background_extraction
                 res = run_background_extraction(raw_data, config=prof)
                 self._on_the_fly_previews[mode] = res.corrected_preview
+                self._on_the_fly_preview_arrays[mode] = res.linear_corrected_data
                 return res.corrected_preview
         except Exception as exc:
             if hasattr(self, "log_manager"):
@@ -4601,12 +5680,67 @@ class MainWindow(QMainWindow):
 
         return self.viewer.source_qimage()
 
+    def _select_preview_layer_from_toolbar(self, mode_val: str) -> None:
+        """Memilih mode pratinjau dari dropdown Preview Layer pada Viewer Toolbar."""
+        if self._is_showing_before:
+            self._is_showing_before = False
+            if hasattr(self, "toggle_before_after_button"):
+                self.toggle_before_after_button.blockSignals(True)
+                self.toggle_before_after_button.setChecked(False)
+                self.toggle_before_after_button.setText("Before / After")
+                self.toggle_before_after_button.blockSignals(False)
+            if hasattr(self, "_act_toolbar_before_after"):
+                self._act_toolbar_before_after.blockSignals(True)
+                self._act_toolbar_before_after.setChecked(False)
+                self._act_toolbar_before_after.blockSignals(False)
+
+        idx = self.preview_mode_combo.findData(mode_val)
+        if idx >= 0:
+            self.preview_mode_combo.setCurrentIndex(idx)
+        else:
+            self._sync_preview_layer_button_label()
+
+    def _on_toolbar_before_after_triggered(self, checked: bool) -> None:
+        """Menghubungkan aksi Before/After pada Viewer Toolbar dengan kontrol pratinjau."""
+        if hasattr(self, "toggle_before_after_button"):
+            self.toggle_before_after_button.blockSignals(True)
+            self.toggle_before_after_button.setChecked(checked)
+            self.toggle_before_after_button.blockSignals(False)
+        self._on_toggle_before_after_clicked(checked)
+        self._sync_preview_layer_button_label()
+
+    def _sync_preview_layer_button_label(self) -> None:
+        """Memperbarui label aktif & centang menu pada Preview Layer dropdown di Viewer Toolbar."""
+        if not hasattr(self, "preview_layer_button"):
+            return
+        short_labels = {
+            PreviewMode.FINAL_DISPLAY.value: "Final Display",
+            PreviewMode.ENHANCED.value: "Enhanced",
+            PreviewMode.BACKGROUND_CORRECTED.value: "Linear",
+            PreviewMode.BACKGROUND_MODEL.value: "BG Model",
+            PreviewMode.ORIGINAL.value: "Original",
+        }
+        if self._is_showing_before:
+            self.preview_layer_button.setText("Before (Original)")
+        else:
+            self.preview_layer_button.setText(short_labels.get(self._preview_mode.value, "Final Display"))
+        if hasattr(self, "_preview_layer_actions"):
+            for m_val, act in self._preview_layer_actions.items():
+                act.blockSignals(True)
+                act.setChecked((not self._is_showing_before) and (m_val == self._preview_mode.value))
+                act.blockSignals(False)
+        if hasattr(self, "_act_toolbar_before_after"):
+            self._act_toolbar_before_after.blockSignals(True)
+            self._act_toolbar_before_after.setChecked(bool(self._is_showing_before))
+            self._act_toolbar_before_after.blockSignals(False)
+
     def _on_preview_mode_changed(self, _index: int) -> None:
         mode_val = self.preview_mode_combo.currentData()
         for m in PreviewMode:
             if m.value == mode_val:
                 self._preview_mode = m
                 break
+        self._sync_preview_layer_button_label()
         self._update_displayed_preview()
         self._update_processing_accordion_summary()
         if self.viewer.has_image():
@@ -4657,6 +5791,7 @@ class MainWindow(QMainWindow):
                 else self._get_current_active_scientific_data()
             )
             self.viewer.set_image(img, sci_target, preserve_view=True)
+            self._sync_ahd_for_current_view()
             if hasattr(self, "image_action_toolbar"):
                 self._refresh_image_toolbar_state()
             if hasattr(self, "status_view_info"):
@@ -4709,6 +5844,8 @@ class MainWindow(QMainWindow):
 
     def _refresh_processing_controls(self, *, preserve_status_label: bool = False) -> None:
         """Memperbarui informasi pra-pemrosesan dan status tombol 'Mulai Pemrosesan Otomatis'."""
+        from hilalone.processing.profile_manager import get_unified_profile_config
+
         prof_enum = self.selected_processing_profile()
         u_cfg = get_unified_profile_config(prof_enum)
         self.profile_summary_label.setText(
@@ -4866,6 +6003,8 @@ class MainWindow(QMainWindow):
             return
 
         if pipe_res is not None:
+            import numpy as np
+
             # Tampilkan hasil pipeline lengkap
             arr = pipe_res.linear_result
             finite_mask = np.isfinite(arr)
@@ -4951,6 +6090,8 @@ class MainWindow(QMainWindow):
         # Hanya Stacking Result (jika dijalankan lewat Mulai Stacking)
         res = stk_res
         assert res is not None
+        import numpy as np
+
         arr = res.stacked_scientific_data
         finite_mask = np.isfinite(arr)
         min_v = float(np.min(arr[finite_mask])) if np.any(finite_mask) else 0.0
@@ -5083,6 +6224,8 @@ class MainWindow(QMainWindow):
                 return False
 
         try:
+            from hilalone.processing.stacking import validate_sequence_for_stacking
+
             validation = validate_sequence_for_stacking(
                 self.sequence_manager.input_mode,
                 self.sequence_manager.entries,
@@ -5163,6 +6306,8 @@ class MainWindow(QMainWindow):
             },
             run_id=run_rec.run_id,
         )
+
+        from hilalone.gui.stacking_worker import StackingWorker
 
         worker = StackingWorker(
             self.sequence_manager,
@@ -5275,6 +6420,11 @@ class MainWindow(QMainWindow):
                     result_obj.stacked_scientific_data,
                     preserve_view=True,
                 )
+            self._ahd_stacking_rev_counter += 1
+            self._ahd_view_d4 = (0, False)
+            self._ahd_curves_active = False
+            self._ahd_viewing_layer = "STACKED"
+            self._sync_ahd_for_current_view()
             if hasattr(self, "status_view_info"):
                 self.status_view_info.setText(f"Mode: Hasil Stacking ({prof_str})")
             if self.histogram_window is not None and self.histogram_window.isVisible():
@@ -5388,8 +6538,7 @@ class MainWindow(QMainWindow):
             return None
 
         prof_lower = self._last_stacking_result.profile_config.profile.value.lower()
-        default_name = f"stacked_{prof_lower}.fits"
-        default_path = str(Path(self._last_dir) / default_name)
+        default_path = str(self.storage_manager.get_export_path(f"stacked_{prof_lower}", "fits"))
         file_filter = (
             "FITS Linear Float32 (*.fits *.fit);;"
             "TIFF Linear Float32 (*.tif *.tiff);;"
@@ -5417,6 +6566,8 @@ class MainWindow(QMainWindow):
             source_paths.append(self._master_flat_path)
         if self._loaded_master_flat is not None:
             source_paths.extend(self._loaded_master_flat.source_paths)
+
+        from hilalone.output_manager.stacking_writer import OutputWriteError, save_stacking_result
 
         try:
             saved_path, _json_path = save_stacking_result(
@@ -5502,6 +6653,8 @@ class MainWindow(QMainWindow):
                 )
                 return False
             if rep.incompatible_count > 0 or rep.error_count > 0:
+                from hilalone.processing.stacking import validate_sequence_for_stacking
+
                 val = validate_sequence_for_stacking(
                     mode,
                     self.sequence_manager.entries,
@@ -5518,6 +6671,8 @@ class MainWindow(QMainWindow):
         clahe_c = float(self.adv_clahe_clip_combo.currentData() or 0.012)
         str_m = self.adv_stretch_combo.currentData()
         prot_rois = (self._current_protected_roi,) if self._current_protected_roi is not None else ()
+
+        from hilalone.processing.profile_manager import customize_profile_config
 
         conf = customize_profile_config(
             base_prof,
@@ -5586,6 +6741,8 @@ class MainWindow(QMainWindow):
             },
             run_id=run_rec.run_id,
         )
+
+        from hilalone.gui.pipeline_worker import PipelineWorker
 
         worker = PipelineWorker(
             self.sequence_manager,
@@ -5686,6 +6843,10 @@ class MainWindow(QMainWindow):
             self.preview_mode_combo.blockSignals(False)
 
             # Langsung perbarui tampilan citra di layar dengan hasil akhir (FINAL_DISPLAY)
+            self._ahd_pipeline_rev_counter += 1
+            self._ahd_view_d4 = (0, False)
+            self._ahd_curves_active = False
+            self._ahd_viewing_layer = "PIPELINE"
             final_prev = result_obj.previews.get(PreviewMode.FINAL_DISPLAY)
             sci_target = (
                 result_obj.linear_result
@@ -5849,20 +7010,18 @@ class MainWindow(QMainWindow):
                 self._show_error("Belum ada hasil pemrosesan untuk disimpan.")
                 return None
             if target_type == "DISPLAY_PNG":
-                stem = Path(self._current_file_name or "image").stem
-                def_name = f"display_{stem}.png"
+                def_path = self.storage_manager.get_export_path("display", "png")
                 out_path_str, _ = QFileDialog.getSaveFileName(
                     self,
                     "Ekspor Pratinjau Tampilan (PNG)",
-                    str(Path(self._last_dir) / def_name),
+                    str(def_path),
                     "PNG Display Preview (*.png)",
                 )
                 if not out_path_str:
                     return None
                 pix = self.viewer.render_view_pixmap()
                 pix.save(out_path_str, "PNG")
-                self._last_dir = str(Path(out_path_str).parent)
-                self.statusBar().showMessage(f"Pratinjau tampilan tersimpan: {Path(out_path_str).name}")
+                self.statusBar().showMessage(f"Display saved · {out_path_str}")
                 return Path(out_path_str)
             else:
                 self._show_error(
@@ -5874,23 +7033,23 @@ class MainWindow(QMainWindow):
 
         prof = self.selected_processing_profile().value.lower()
         if target_type == "LINEAR_FITS":
-            def_name = f"hilal_linear_{prof}.fits"
+            def_path = self.storage_manager.get_export_path(f"processed_linear_{prof}", "fits")
             filt = "FITS Linear Float32 (*.fits *.fit)"
             save_kind = "LINEAR"
         elif target_type == "LINEAR_TIFF":
-            def_name = f"hilal_linear_{prof}.tif"
+            def_path = self.storage_manager.get_export_path(f"processed_linear_{prof}", "tif")
             filt = "TIFF Linear Float32 (*.tif *.tiff)"
             save_kind = "LINEAR"
         elif target_type == "ENHANCED_FITS":
-            def_name = f"hilal_enhanced_{prof}.fits"
+            def_path = self.storage_manager.get_export_path(f"processed_enhanced_{prof}", "fits")
             filt = "FITS Derived Enhanced Float32 (*.fits *.fit)"
             save_kind = "ENHANCED"
         elif target_type == "DISPLAY_PNG":
-            def_name = f"hilal_display_{prof}.png"
+            def_path = self.storage_manager.get_export_path(f"processed_display_{prof}", "png")
             filt = "PNG Display Preview (*.png)"
             save_kind = "DISPLAY"
         else:
-            def_name = f"hilal_linear_{prof}.fits"
+            def_path = self.storage_manager.get_export_path(f"processed_linear_{prof}", "fits")
             filt = "FITS (*.fits);;TIFF (*.tif);;PNG (*.png)"
             save_kind = "LINEAR"
 
@@ -5902,7 +7061,7 @@ class MainWindow(QMainWindow):
         out_path_str, _ = QFileDialog.getSaveFileName(
             self,
             "Simpan Hasil Pemrosesan Otomatis",
-            str(Path(self._last_dir) / def_name),
+            str(def_path),
             filt,
         )
         if not out_path_str:
@@ -5940,6 +7099,9 @@ class MainWindow(QMainWindow):
             source_paths.append(self._master_flat_path)
         if self._loaded_master_flat is not None:
             source_paths.extend(self._loaded_master_flat.source_paths)
+
+        from hilalone.output_manager.pipeline_writer import save_pipeline_result
+        from hilalone.output_manager.stacking_writer import OutputWriteError
 
         try:
             saved_path, _json_path = save_pipeline_result(
@@ -6024,7 +7186,10 @@ class MainWindow(QMainWindow):
     def show_about_dialog(self, _checked: bool = False) -> None:
         """Menampilkan dialog khusus About HILALONE sesuai tema aktif."""
         if self.about_dialog is None:
+            from hilalone.gui.about_dialog import AboutDialog
+
             self.about_dialog = AboutDialog(night_vision=self._is_night_vision, parent=self)
+            self.about_dialog.check_updates_requested.connect(self.check_for_updates_interactive)
         else:
             self.about_dialog.apply_theme(self._is_night_vision)
         self.about_dialog.show()
@@ -6083,10 +7248,26 @@ class MainWindow(QMainWindow):
             return
         self._startup_update_timer.start(max(0, int(self._startup_update_delay_ms)))
 
+    def paintEvent(self, event: Any) -> None:  # noqa: N802
+        """Mencatat waktu first-paint jendela utama secara akurat untuk profiling startup."""
+        super().paintEvent(event)
+        if not self._first_paint_logged:
+            self._first_paint_logged = True
+            elapsed = time.perf_counter() - self._startup_t0
+            logging.info("[STARTUP] First paint completed: %.3f s", elapsed)
+            if self._is_dwm_cloaked:
+                # Buka DWM cloak tepat setelah QBackingStore.flush() menyalin piksel gelap ke HWND
+                QTimer.singleShot(0, lambda: self._set_windows_dwm_cloak(False))
+
     def showEvent(self, event: Any) -> None:  # noqa: N802
         """Menjadwalkan cek update otomatis sekitar 10 detik setelah tampilan siap."""
         super().showEvent(event)
+        self._position_top_toolbar_separators()
         self._schedule_startup_update_check_if_eligible()
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._position_top_toolbar_separators()
 
     def _on_startup_update_timer_timeout(self) -> None:
         """Slot saat timer startup 10 detik berbunyi."""
@@ -6120,6 +7301,8 @@ class MainWindow(QMainWindow):
             "Cek Pembaruan Otomatis",
             f"Memeriksa pembaruan rilis stabil di latar belakang (versi lokal: v{__version__})...",
         )
+        from hilalone.updates.update_worker import UpdateWorker, UpdateWorkerMode
+
         worker = UpdateWorker(
             mode=UpdateWorkerMode.CHECK_ONLY,
             local_version=__version__,
@@ -6164,6 +7347,8 @@ class MainWindow(QMainWindow):
             f"Memeriksa rilis stabil terbaru di GitHub Releases (versi saat ini: v{__version__})...",
         )
 
+        from hilalone.updates.update_worker import UpdateWorker, UpdateWorkerMode
+
         worker = UpdateWorker(
             mode=UpdateWorkerMode.CHECK_ONLY,
             local_version=__version__,
@@ -6192,6 +7377,8 @@ class MainWindow(QMainWindow):
             self.update_dialog.close()
             self.update_dialog.deleteLater()
             self.update_dialog = None
+
+        from hilalone.gui.update_dialog import UpdateDialog
 
         self.update_dialog = UpdateDialog(
             result,
@@ -6270,6 +7457,8 @@ class MainWindow(QMainWindow):
 
         self._update_prefs = record_notification_shown(self._update_prefs, candidate_ver)
         self._persist_update_preferences()
+
+        from hilalone.gui.update_notification_dialog import UpdateNotificationDialog
 
         notif = UpdateNotificationDialog(
             result,
@@ -6368,12 +7557,780 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(msg, 4000)
 
     def _on_update_worker_finished(self) -> None:
+        from hilalone.updates.update_worker import UpdateWorker
+
         worker = self.sender()
         if isinstance(worker, UpdateWorker):
             worker.wait(500)
             if self._update_worker is worker:
                 self._update_worker = None
             worker.deleteLater()
+
+    # ------------------------------------------------- AHD ALPHA CONTROLLER
+    def _ensure_ahd_detector(self) -> AhdDetector:
+        """Memperoleh instance singleton AhdDetector secara lazy (hanya saat AHD digunakan)."""
+        if self._ahd_detector is None:
+            from hilalone.ahd.detector import get_shared_ahd_detector
+
+            self._ahd_detector = get_shared_ahd_detector()
+        return self._ahd_detector
+
+    @staticmethod
+    def _step_ahd_d4(state: tuple[int, bool], op: str) -> tuple[int, bool]:
+        """Memperbarui representasi kanonik orientasi D4 (rot_cw_0..3, flip_h) setelah rotasi/flip."""
+        rot, fh = int(state[0]) % 4, bool(state[1])
+        if op == "cw":
+            return (((rot - 1) if fh else (rot + 1)) % 4, fh)
+        if op == "ccw":
+            return (((rot + 1) if fh else (rot - 1)) % 4, fh)
+        if op == "flip_h":
+            return (rot, not fh)
+        if op == "flip_v":
+            return ((rot + 2) % 4, not fh)
+        return (rot, fh)
+
+    def _transform_ahd_boxes(
+        self,
+        boxes: tuple[Any, ...],
+        op: str,
+        old_w: int,
+        old_h: int,
+    ) -> tuple[Any, ...]:
+        """Mentransformasikan koordinat kotak AHD secara presisi mengikuti operasi geometri citra."""
+        if not boxes:
+            return ()
+        if op == "cw":
+            return tuple(b.rotated_cw(old_h) for b in boxes)
+        if op == "ccw":
+            return tuple(b.rotated_ccw(old_w) for b in boxes)
+        if op == "flip_h":
+            return tuple(b.flipped_horizontal(old_w) for b in boxes)
+        if op == "flip_v":
+            return tuple(b.flipped_vertical(old_h) for b in boxes)
+        return boxes
+
+    def _refresh_ahd_button_style(self) -> None:
+        """Memaksa Qt mengevaluasi ulang QSS properti dinamis ``ahdState`` pada tombol AHD."""
+        btn = getattr(self, "btn_quick_ahd", None)
+        if btn is None:
+            return
+        style = btn.style()
+        if style is not None:
+            style.unpolish(btn)
+            style.polish(btn)
+        btn.update()
+
+    def _set_ahd_button_state(
+        self,
+        status: AhdStatus,
+        *,
+        result: AhdInferenceResult | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        """Menyelaraskan teks, status checkable, properti QSS, dan tooltip tombol AHD."""
+        self._ahd_status = status
+        btn = getattr(self, "btn_quick_ahd", None)
+        if btn is None:
+            return
+
+        btn.blockSignals(True)
+        try:
+            if status == AhdStatus.ON:
+                btn.setText("")
+                btn.setChecked(True)
+                btn.setProperty("ahdState", "on")
+                if result is not None:
+                    btn.setToolTip(
+                        f"AHD: ON — {AHD_TOOLTIP_TEXT}\n\n"
+                        f"Kandidat terdeteksi: {result.object_count} | Perangkat: {result.inference_device.upper()} | "
+                        f"Waktu inferensi: {result.inference_duration_s * 1000.0:.1f} ms\n"
+                        f"{AHD_ALPHA_DISCLAIMER}"
+                    )
+                else:
+                    btn.setToolTip(f"AHD: ON — {AHD_TOOLTIP_TEXT}\n\n{AHD_ALPHA_DISCLAIMER}")
+            elif status == AhdStatus.PROCESSING:
+                btn.setText("")
+                btn.setChecked(True)
+                btn.setProperty("ahdState", "processing")
+                btn.setToolTip(
+                    f"AHD: Proses... — {AHD_TOOLTIP_TEXT}\n\nStatus: Mendeteksi kandidat hilal...\n"
+                    "Klik lagi untuk menyembunyikan overlay sementara."
+                )
+            elif status == AhdStatus.ERROR:
+                btn.setText("")
+                btn.setChecked(False)
+                btn.setProperty("ahdState", "error")
+                detail = error_message or self._active_ahd_error or "Inferensi AHD gagal."
+                btn.setToolTip(f"AHD: Error — {AHD_TOOLTIP_TEXT}\n\nGalat: {detail}\nKlik untuk mencoba lagi.")
+            else:
+                btn.setText("")
+                btn.setChecked(False)
+                btn.setProperty("ahdState", "off")
+                btn.setToolTip(f"AHD: OFF — {AHD_TOOLTIP_TEXT}")
+        finally:
+            btn.blockSignals(False)
+
+        conf_btn = getattr(self, "btn_ahd_conf", None)
+        if conf_btn is not None:
+            conf_btn.setEnabled(status != AhdStatus.PROCESSING)
+
+        self._refresh_ahd_button_style()
+
+    @staticmethod
+    def _format_ahd_conf_short(conf: float) -> str:
+        """Memformat nilai confidence AHD secara ringkas (mis. 0.294, 0.20, 0.15, 0.45)."""
+        if abs(conf - 0.294) < 1e-4:
+            return "0.294"
+        return f"{conf:.2f}"
+
+    def _refresh_ahd_conf_indicator(self) -> None:
+        """Memperbarui indikator mode scan & nilai confidence aktif pada header dan menu preset AHD."""
+        conf_val = float(self._ahd_params.conf)
+        scan_mode = str(self._ahd_params.scan_mode)
+        short_txt = self._format_ahd_conf_short(conf_val)
+        matched_label = f"{conf_val:.3f} — Custom"
+        for p_val, p_label in AHD_CONFIDENCE_PRESETS:
+            is_match = abs(conf_val - float(p_val)) < 1e-4
+            act = self._ahd_conf_actions.get(float(p_val))
+            if act is not None:
+                act.blockSignals(True)
+                act.setChecked(is_match)
+                act.blockSignals(False)
+            if is_match:
+                matched_label = p_label
+
+        matched_mode_label = "Standard Scan"
+        mode_actions = getattr(self, "_ahd_mode_actions", {})
+        for m_val, m_label in AHD_SCAN_MODE_PRESETS:
+            is_mode_match = (scan_mode == m_val) or (
+                m_val == AHD_SCAN_MODE_DEEP and scan_mode == AHD_SCAN_MODE_DEEP_FULL
+            )
+            m_act = mode_actions.get(str(m_val))
+            if m_act is not None:
+                m_act.blockSignals(True)
+                m_act.setChecked(is_mode_match)
+                m_act.blockSignals(False)
+            if is_mode_match:
+                matched_mode_label = m_label
+
+        conf_btn = getattr(self, "btn_ahd_conf", None)
+        if conf_btn is not None:
+            conf_btn.setText("")
+            mode_short_tag = f"Deep · {short_txt}" if scan_mode in (AHD_SCAN_MODE_DEEP, AHD_SCAN_MODE_DEEP_FULL) else f"Conf: {short_txt}"
+            conf_btn.setProperty("ahdConfLabel", mode_short_tag)
+            conf_btn.setToolTip(
+                f"Pengaturan AHD ({mode_short_tag})\n"
+                f"Mode AHD aktif: {matched_mode_label}\n"
+                f"Ambang Confidence AHD aktif: {matched_label}\n"
+                "Klik untuk memilih Standard Scan / Deep Scan (Multi-View TTA) atau preset sensitivitas "
+                "(tidak mengubah citra sumber)."
+            )
+
+    def set_ahd_scan_mode(self, new_mode: str) -> None:
+        """Mengubah mode pemindaian AHD (Standard Scan / Deep Scan Multi-View TTA)."""
+        if self._ahd_status == AhdStatus.PROCESSING:
+            return
+        mode_clean = str(new_mode).strip().lower()
+        if mode_clean not in (AHD_SCAN_MODE_STANDARD, AHD_SCAN_MODE_DEEP, AHD_SCAN_MODE_DEEP_FULL):
+            return
+        if mode_clean == str(self._ahd_params.scan_mode):
+            self._refresh_ahd_conf_indicator()
+            return
+
+        self._ahd_params = replace(self._ahd_params, scan_mode=mode_clean)
+        self._refresh_ahd_conf_indicator()
+        mode_title = "Deep Scan (Multi-View TTA)" if mode_clean != AHD_SCAN_MODE_STANDARD else "Standard Scan"
+        self.log_manager.verbose(
+            LogModule.AHD,
+            f"Mode pemindaian AHD diubah ke {mode_title}.",
+            details={
+                "scan_mode": mode_clean,
+                "conf": self._ahd_params.conf,
+                "imgsz": self._ahd_params.imgsz,
+                "iou": self._ahd_params.iou,
+            },
+        )
+        self.statusBar().showMessage(f"Mode AHD diubah ke {mode_title}.", 3500)
+        if self._ahd_enabled and self.viewer.has_image():
+            self._sync_ahd_for_current_view()
+
+    def set_ahd_confidence_threshold(self, new_conf: float) -> None:
+        """Mengubah ambang display confidence AHD dan menyegarkan hasil bila AHD sedang aktif."""
+        if self._ahd_status == AhdStatus.PROCESSING:
+            return
+        clamped = max(0.01, min(1.0, float(new_conf)))
+        if abs(clamped - float(self._ahd_params.conf)) < 1e-6:
+            self._refresh_ahd_conf_indicator()
+            return
+
+        self._ahd_params = replace(self._ahd_params, conf=clamped)
+        self._refresh_ahd_conf_indicator()
+        self.log_manager.verbose(
+            LogModule.AHD,
+            f"Ambang confidence tampilan AHD diubah ke {self._format_ahd_conf_short(clamped)}.",
+            details={
+                "conf": clamped,
+                "scan_mode": self._ahd_params.scan_mode,
+                "imgsz": self._ahd_params.imgsz,
+                "iou": self._ahd_params.iou,
+            },
+        )
+        self.statusBar().showMessage(
+            f"Ambang confidence AHD diubah ke {self._format_ahd_conf_short(clamped)}.",
+            3000,
+        )
+        if self._ahd_enabled and self.viewer.has_image():
+            self._sync_ahd_for_current_view()
+
+    def _reset_ahd_to_off(self, *, reason: str = "") -> None:
+        """Mereset status AHD ke OFF saat citra/frame diganti atau ditutup tanpa menghapus cache sesi."""
+        if self._ahd_worker is not None and self._ahd_worker.isRunning():
+            self._stale_ahd_workers.append(self._ahd_worker)
+            self._ahd_worker = None
+        was_active = self._ahd_enabled or self._ahd_status in (
+            AhdStatus.ON,
+            AhdStatus.PROCESSING,
+            AhdStatus.ERROR,
+        )
+        self._ahd_enabled = False
+        self._active_ahd_key_str = None
+        self._active_ahd_error = None
+        if hasattr(self, "viewer"):
+            self.viewer.clear_ahd_detections()
+        self._set_ahd_button_state(AhdStatus.OFF)
+        if was_active and hasattr(self, "log_manager"):
+            note = f" ({reason})" if reason else ""
+            self.log_manager.verbose(
+                LogModule.AHD,
+                f"AHD otomatis direset ke OFF{note}; cache inferensi sesi dipertahankan.",
+            )
+
+    def _reset_ahd_on_image_closed(self) -> None:
+        """Menonaktifkan overlay AHD saat citra ditutup sambil mempertahankan cache sesi."""
+        self._reset_ahd_to_off(reason="citra ditutup")
+
+    def _build_active_ahd_payload(
+        self,
+        orientation_override: tuple[int, bool] | None = None,
+    ) -> tuple[np.ndarray, AhdImageIdentity, np.ndarray | None, bool, str | None, str] | None:
+        """Membangun payload array aktif serta identitas unik AHD tanpa tangkapan layar GUI."""
+        if not hasattr(self, "viewer") or not self.viewer.has_image():
+            return None
+
+        raw_data: np.ndarray | None = None
+        demosaiced_rgb: np.ndarray | None = None
+        is_cfa = False
+        cfa_pattern: str | None = None
+        revision_id = "ORIGINAL"
+        revision_counter = 0
+
+        if self._ahd_curves_active:
+            raw_data = self.viewer.scientific_data()
+            revision_id = "CURVED"
+            revision_counter = int(self._ahd_curves_rev_counter)
+        elif self._ahd_viewing_layer == "PIPELINE" and self._last_pipeline_result is not None:
+            pipe = self._last_pipeline_result
+            mode = PreviewMode.ORIGINAL if self._is_showing_before else self._preview_mode
+            if mode == PreviewMode.ORIGINAL:
+                raw_data = pipe.original_data
+                revision_id = "ORIGINAL"
+                revision_counter = 0
+                demosaiced_rgb = self._active_demosaiced_rgb
+                is_cfa = bool(self._active_is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = self._active_cfa_pattern_str
+            elif mode == PreviewMode.BACKGROUND_MODEL:
+                raw_data = pipe.background_model
+                revision_id = "BACKGROUND_MODEL"
+                revision_counter = int(self._ahd_pipeline_rev_counter)
+                is_cfa = bool(pipe.is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = pipe.cfa_pattern_str
+            elif mode == PreviewMode.BACKGROUND_CORRECTED:
+                raw_data = pipe.linear_result
+                revision_id = "BACKGROUND_CORRECTED"
+                revision_counter = int(self._ahd_pipeline_rev_counter)
+                is_cfa = bool(pipe.is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = pipe.cfa_pattern_str
+            elif mode == PreviewMode.ENHANCED:
+                raw_data = pipe.enhanced_result
+                revision_id = "ENHANCED"
+                revision_counter = int(self._ahd_pipeline_rev_counter)
+                is_cfa = bool(pipe.is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = pipe.cfa_pattern_str
+            else:
+                raw_data = pipe.display_result
+                revision_id = "FINAL_DISPLAY"
+                revision_counter = int(self._ahd_pipeline_rev_counter)
+                is_cfa = bool(pipe.is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = pipe.cfa_pattern_str
+        elif self._ahd_viewing_layer == "STACKED" and self._last_stacking_result is not None and not self._is_showing_before:
+            raw_data = self._last_stacking_result.stacked_scientific_data
+            revision_id = "STACKED"
+            revision_counter = int(self._ahd_stacking_rev_counter)
+            is_cfa = bool(self._active_is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+            cfa_pattern = self._active_cfa_pattern_str
+        else:
+            mode = PreviewMode.ORIGINAL if self._is_showing_before else self._preview_mode
+            if mode != PreviewMode.ORIGINAL and mode in self._on_the_fly_preview_arrays:
+                raw_data = self._on_the_fly_preview_arrays[mode]
+                revision_id = f"ONTHEFLY_{mode.value}"
+                revision_counter = 0
+                is_cfa = bool(self._active_is_cfa_mosaic and raw_data is not None and raw_data.ndim == 2)
+                cfa_pattern = self._active_cfa_pattern_str
+            else:
+                raw_data = (
+                    self._active_raw_scientific_data
+                    if self._active_raw_scientific_data is not None
+                    else self._get_current_active_scientific_data()
+                )
+                sub_tag = self._active_source_subindex_tag
+                if sub_tag and ("page=-1;hdu=-1" not in sub_tag):
+                    revision_id = f"ORIGINAL[{sub_tag}]"
+                else:
+                    revision_id = "ORIGINAL"
+                revision_counter = 0
+                demosaiced_rgb = self._active_demosaiced_rgb
+                is_cfa = bool(self._active_is_cfa_mosaic)
+                cfa_pattern = self._active_cfa_pattern_str
+
+        import numpy as np
+
+        if raw_data is None or not isinstance(raw_data, np.ndarray) or raw_data.size == 0:
+            return None
+
+        source_kind = "MEMORY_DERIVED"
+        normalized_path: str | None = None
+        file_size: int | None = None
+        file_mtime_ns: int | None = None
+        frame_index: int | None = None
+        display_label = self._current_file_name or "Citra Aktif"
+
+        entries = self.sequence_manager.entries
+        cur_idx = self.sequence_manager.current_index
+        if entries and 0 <= cur_idx < len(entries):
+            entry = entries[cur_idx]
+            mode_in = self.sequence_manager.input_mode
+            if mode_in == InputMode.VIDEO:
+                source_kind = "VIDEO_FRAME"
+            elif mode_in == InputMode.SER:
+                source_kind = "SER_FRAME"
+            elif mode_in == InputMode.MULTI:
+                source_kind = "SEQUENCE_FRAME"
+            else:
+                source_kind = "FILE"
+
+            frame_index = int(entry.frame_index)
+            if entry.source_path is not None:
+                try:
+                    resolved_src = entry.source_path.resolve()
+                    normalized_path = str(resolved_src).lower()
+                    if resolved_src.is_file():
+                        st = resolved_src.stat()
+                        file_size = int(st.st_size)
+                        file_mtime_ns = int(st.st_mtime_ns)
+                except OSError:
+                    normalized_path = str(entry.source_path).lower()
+            display_label = f"{entry.file_name} (frame #{frame_index + 1}, {revision_id})"
+
+        h, w = int(raw_data.shape[0]), int(raw_data.shape[1])
+        if demosaiced_rgb is not None and demosaiced_rgb.ndim >= 2:
+            h, w = int(demosaiced_rgb.shape[0]), int(demosaiced_rgb.shape[1])
+
+        rot_val, fh_val = orientation_override if orientation_override is not None else self._ahd_view_d4
+        identity = AhdImageIdentity(
+            source_kind=source_kind,
+            normalized_path=normalized_path,
+            file_size=file_size,
+            file_mtime_ns=file_mtime_ns,
+            frame_index=frame_index,
+            width=w,
+            height=h,
+            revision_id=revision_id,
+            revision_counter=revision_counter,
+            orientation_token=(int(rot_val) % 4, bool(fh_val), False),
+        )
+        return (raw_data, identity, demosaiced_rgb, is_cfa, cfa_pattern, display_label)
+
+    def _on_viewer_geometry_transformed(self, op: str, old_w: int, old_h: int) -> None:
+        """Menjaga kunci cache dan koordinat AHD saat citra diputar/dibalik pada viewer."""
+        prev_d4 = self._ahd_view_d4
+        new_d4 = self._step_ahd_d4(prev_d4, op)
+        self._ahd_view_d4 = new_d4
+
+        payload = self._build_active_ahd_payload()
+        if payload is None:
+            return
+        _raw_data, new_identity, _dem, _cfa, _pat, _label = payload
+
+        # Jika hasil deteksi orientasi sebelumnya tersedia, simpan hasil tertransformasi ke kunci baru
+        try:
+            detector = self._ensure_ahd_detector()
+            fp = detector.current_model_fingerprint()
+        except Exception:
+            fp = None
+
+        if fp is not None:
+            new_key = AhdCacheKey.from_parts(new_identity, fp, self._ahd_params)
+            if self._ahd_cache.get(new_key) is None:
+                prev_boxes = self.viewer.ahd_detections()
+                if self._ahd_enabled and self._ahd_status == AhdStatus.ON and prev_boxes:
+                    prev_ident = replace(
+                        new_identity,
+                        width=old_w if op in ("cw", "ccw") else new_identity.width,
+                        height=old_h if op in ("cw", "ccw") else new_identity.height,
+                        orientation_token=(int(prev_d4[0]) % 4, bool(prev_d4[1]), False),
+                    )
+                    prev_key = AhdCacheKey.from_parts(prev_ident, fp, self._ahd_params)
+                    prev_res = self._ahd_cache.get(prev_key)
+                    if prev_res is not None:
+                        rot_result = replace(
+                            prev_res,
+                            image_identity=new_identity.image_identity,
+                            dimensions=(new_identity.width, new_identity.height),
+                            boxes=prev_boxes,
+                        )
+                        self._ahd_cache.put(new_key, rot_result)
+
+        if self._ahd_enabled:
+            self._sync_ahd_for_current_view()
+
+    def _on_ahd_toggle_clicked(self, checked: bool) -> None:
+        """Handler tombol toggle inline AHD ALPHA pada header MainWindow."""
+        if not self.viewer.has_image():
+            self._ahd_enabled = False
+            self.viewer.clear_ahd_detections()
+            self._set_ahd_button_state(AhdStatus.OFF)
+            self.statusBar().showMessage(
+                "Buka citra atau frame terlebih dahulu untuk menjalankan AHD.",
+                3500,
+            )
+            self.log_manager.warning(
+                LogModule.AHD,
+                "AHD toggled with no active image loaded.",
+            )
+            return
+
+        if checked:
+            self._ahd_enabled = True
+            self._active_ahd_error = None
+            self.log_manager.timeline_tracker.record_user_action(
+                "AHD_ENABLED",
+                module="AHD",
+                details={"target": self._current_file_name or "Citra Aktif"},
+            )
+            self.log_manager.verbose(
+                LogModule.AHD,
+                f"AHD diaktifkan untuk '{self._current_file_name or 'Citra Aktif'}'.",
+            )
+            self._sync_ahd_for_current_view()
+        else:
+            self._ahd_enabled = False
+            self._active_ahd_error = None
+            self.viewer.set_ahd_overlay_visible(False)
+            self._set_ahd_button_state(AhdStatus.OFF)
+            self.statusBar().showMessage(
+                "AHD: OFF (overlay disembunyikan; hasil tetap tersimpan di cache sesi).",
+                3000,
+            )
+            self.log_manager.verbose(
+                LogModule.AHD,
+                "AHD dimatikan (overlay disembunyikan; cache inferensi sesi dipertahankan).",
+            )
+
+    def _sync_ahd_for_current_view(self) -> None:
+        """Menyelaraskan tampilan/cache/inferensi AHD terhadap citra atau frame aktif saat ini."""
+        if not self.viewer.has_image():
+            self._ahd_enabled = False
+            self._active_ahd_key_str = None
+            self.viewer.clear_ahd_detections()
+            self._set_ahd_button_state(AhdStatus.OFF)
+            return
+
+        if not self._ahd_enabled:
+            self.viewer.set_ahd_overlay_visible(False)
+            self._set_ahd_button_state(AhdStatus.OFF)
+            return
+
+        payload = self._build_active_ahd_payload()
+        if payload is None:
+            self._ahd_enabled = False
+            err_msg = "Data citra aktif tidak tersedia atau tidak valid untuk dianalisis oleh AHD."
+            self._active_ahd_error = err_msg
+            self.viewer.clear_ahd_detections()
+            self._set_ahd_button_state(AhdStatus.ERROR, error_message=err_msg)
+            self.statusBar().showMessage(f"AHD Error: {err_msg}", 5000)
+            self.log_manager.error(LogModule.AHD, err_msg)
+            return
+
+        raw_data, identity, demosaiced_rgb, is_cfa, cfa_pattern, display_label = payload
+
+        try:
+            detector = self._ensure_ahd_detector()
+            model_fp = detector.current_model_fingerprint()
+        except Exception as exc:
+            self._ahd_enabled = False
+            err_msg = str(exc) or "Gagal memverifikasi model AHD."
+            self._active_ahd_error = err_msg
+            self.viewer.clear_ahd_detections()
+            self._set_ahd_button_state(AhdStatus.ERROR, error_message=err_msg)
+            self.statusBar().showMessage(f"AHD Error: {err_msg}", 6000)
+            self.log_manager.error(LogModule.AHD, f"Model AHD gagal disiapkan: {err_msg}", exc=exc)
+            return
+
+        self._ahd_cache.invalidate_mismatched_model(model_fp)
+        cache_key = AhdCacheKey.from_parts(identity, model_fp, self._ahd_params)
+        key_str = cache_key.as_string()
+        self._active_ahd_key_str = key_str
+        self._active_ahd_display_label = display_label
+
+        # 1. Periksa display cache persisten terlebih dahulu
+        cached = self._ahd_cache.get(cache_key)
+        if cached is None:
+            # 1b. Cek diagnostic cache terpisah agar ganti threshold tidak memicu inferensi ulang bila valid
+            diag_cached = self._ahd_cache.get_diagnostic(cache_key.to_diagnostic_key())
+            if diag_cached is not None:
+                req_conf = float(self._ahd_params.conf)
+                can_refilter_diag = (
+                    self._ahd_params.scan_mode != AHD_SCAN_MODE_DEEP
+                    or diag_cached.views_executed >= 16
+                    or any(b.confidence >= req_conf for b in diag_cached.diagnostic_boxes)
+                )
+                if can_refilter_diag:
+                    filtered_boxes = tuple(
+                        b for b in diag_cached.diagnostic_boxes if b.confidence >= req_conf
+                    )
+                    if filtered_boxes:
+                        d_status = "DETECTED"
+                    elif diag_cached.diagnostic_boxes:
+                        d_status = "REJECTED_BY_THRESHOLD"
+                    else:
+                        d_status = "NO_CANDIDATE"
+                    cached = replace(
+                        diag_cached,
+                        params=self._ahd_params,
+                        boxes=filtered_boxes,
+                        diagnostic_status=d_status,
+                    )
+                    self._ahd_cache.put(cache_key, cached)
+
+        if cached is not None:
+            self.viewer.set_ahd_detections(cached.boxes, visible=True)
+            self._sync_quantitative_ahd_bbox()
+            self._set_ahd_button_state(AhdStatus.ON, result=cached)
+            mode_short = "Deep Scan" if cached.scan_mode != AHD_SCAN_MODE_STANDARD else "Standard"
+            if cached.object_count > 0:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, cache, conf={cached.params.conf:.3f}): {cached.object_count} kandidat "
+                    f"pada {display_label} — hasil prediksi AI perlu verifikasi manusia.",
+                    4500,
+                )
+            elif cached.max_diagnostic_confidence is not None:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, cache, conf={cached.params.conf:.3f}): 0 kandidat lolos "
+                    f"(skor tertinggi: {cached.max_diagnostic_confidence:.4f}) pada {display_label}.",
+                    5000,
+                )
+            else:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, cache, conf={cached.params.conf:.3f}): 0 kandidat pada {display_label}.",
+                    4000,
+                )
+            log_ahd_inference_result(
+                self.log_manager,
+                cached,
+                display_label=display_label,
+                from_cache=True,
+                cache_key_str=key_str,
+            )
+            return
+
+        # 2. Cegah inferensi ganda untuk citra/frame/revisi yang sama
+        if self._ahd_worker is not None and self._ahd_worker.isRunning():
+            if self._ahd_worker.cache_key_str == key_str:
+                self.viewer.set_ahd_overlay_visible(False)
+                self._set_ahd_button_state(AhdStatus.PROCESSING)
+                self.statusBar().showMessage(f"Mendeteksi kandidat hilal pada {display_label}...")
+                self.log_manager.debug(
+                    LogModule.AHD,
+                    f"Duplicate AHD inference prevented for active key: {key_str}",
+                    details={"cache_key": key_str},
+                )
+                return
+            # Pekerja lama milik frame/citra sebelumnya; simpan di _stale_ahd_workers hingga selesai
+            self._stale_ahd_workers.append(self._ahd_worker)
+            self._ahd_worker = None
+
+        # 3. Mulai inferensi asinkron baru tanpa membekukan GUI
+        if not detector.is_loaded:
+            model_label = getattr(detector, "active_model_name", "YOLO11n AHD ALPHA")
+            self.log_manager.verbose(
+                LogModule.AHD,
+                f"Memuat bobot {model_label} ke memori (lazy load 1× per sesi).",
+            )
+        self.viewer.set_ahd_detections((), visible=False)
+        self._set_ahd_button_state(AhdStatus.PROCESSING)
+        scan_label = "Deep Scan (Multi-View TTA)" if self._ahd_params.scan_mode != AHD_SCAN_MODE_STANDARD else "Standard Scan"
+        self.statusBar().showMessage(f"Menjalankan AHD {scan_label} pada {display_label}...")
+        self.log_manager.verbose(
+            LogModule.AHD,
+            f"AHD {scan_label} dimulai | {display_label}",
+            details={
+                "cache_hit": False,
+                "scan_mode": self._ahd_params.scan_mode,
+                "dimensions": f"{identity.width}x{identity.height}",
+                "imgsz": self._ahd_params.imgsz,
+                "conf": self._ahd_params.conf,
+                "iou": self._ahd_params.iou,
+                "cache_key": key_str,
+            },
+        )
+        self._start_ahd_worker(
+            cache_key_str=key_str,
+            cache_key=cache_key,
+            identity=identity,
+            detector=detector,
+            raw_data=raw_data,
+            demosaiced_rgb=demosaiced_rgb,
+            is_cfa_mosaic=is_cfa,
+            cfa_pattern_str=cfa_pattern,
+        )
+
+    def _start_ahd_worker(
+        self,
+        *,
+        cache_key_str: str,
+        cache_key: AhdCacheKey,
+        identity: AhdImageIdentity,
+        detector: AhdDetector,
+        raw_data: np.ndarray,
+        demosaiced_rgb: np.ndarray | None,
+        is_cfa_mosaic: bool,
+        cfa_pattern_str: str | None,
+    ) -> None:
+        """Membuat dan menjalankan worker QThread asinkron untuk inferensi AHD."""
+        from hilalone.gui.ahd_worker import AhdWorker
+
+        worker = AhdWorker(
+            cache_key_str=cache_key_str,
+            cache_key=cache_key,
+            identity=identity,
+            detector=detector,
+            params=self._ahd_params,
+            raw_data=raw_data,
+            demosaiced_rgb=demosaiced_rgb,
+            is_cfa_mosaic=is_cfa_mosaic,
+            cfa_pattern_str=cfa_pattern_str,
+            parent=self,
+        )
+        worker.inference_finished.connect(self._on_ahd_inference_finished)
+        worker.inference_failed.connect(self._on_ahd_inference_failed)
+        worker.progress_updated.connect(self._on_ahd_progress_updated)
+        worker.finished.connect(lambda w=worker: self._on_ahd_worker_finished(w))
+        self._ahd_worker = worker
+        worker.start()
+
+    def _on_ahd_progress_updated(self, key_str: str, message: str) -> None:
+        """Memperbarui progres tahapan Deep Scan AHD pada status bar tanpa membekukan GUI."""
+        if getattr(self, "_is_closing", False):
+            return
+        if self._ahd_enabled and self._active_ahd_key_str == key_str and self._ahd_status == AhdStatus.PROCESSING:
+            self.statusBar().showMessage(message)
+
+    def _on_ahd_worker_finished(self, worker: Any) -> None:
+        """Membersihkan referensi worker AHD setelah QThread selesai dengan aman."""
+        if self._ahd_worker is worker:
+            self._ahd_worker = None
+        if worker in self._stale_ahd_workers:
+            self._stale_ahd_workers.remove(worker)
+        worker.deleteLater()
+
+    def _on_ahd_inference_finished(
+        self,
+        key_str: str,
+        cache_key: AhdCacheKey,
+        result: AhdInferenceResult,
+    ) -> None:
+        """Menyimpan hasil inferensi ke display & diagnostic cache dan menampilkan overlay bila aktif."""
+        if getattr(self, "_is_closing", False):
+            return
+
+        self._ahd_cache.put(cache_key, result)
+        diag_key = cache_key.to_diagnostic_key()
+        existing_diag = self._ahd_cache.get_diagnostic(diag_key)
+        if existing_diag is None or result.views_executed >= existing_diag.views_executed:
+            self._ahd_cache.put_diagnostic(diag_key, result)
+
+        duration_ms = result.inference_duration_s * 1000.0
+        mode_short = "Deep Scan" if result.scan_mode != AHD_SCAN_MODE_STANDARD else "Standard Scan"
+        target_lbl = getattr(self, "_active_ahd_display_label", "") or (self._current_file_name or "")
+        log_ahd_inference_result(
+            self.log_manager,
+            result,
+            display_label=target_lbl,
+            from_cache=False,
+            cache_key_str=key_str,
+        )
+
+        # Pastikan overlay hanya tampil jika AHD masih ON dan citra/frame aktif belum berpindah
+        if self._ahd_enabled and self._active_ahd_key_str == key_str and self.viewer.has_image():
+            self.viewer.set_ahd_detections(result.boxes, visible=True)
+            self._sync_quantitative_ahd_bbox()
+            self._set_ahd_button_state(AhdStatus.ON, result=result)
+            if result.object_count > 0:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, conf={result.params.conf:.3f}, {result.views_executed} view): "
+                    f"{result.object_count} kandidat terdeteksi ({result.inference_device.upper()}, {duration_ms:.0f} ms) "
+                    "— verifikasi manusia diperlukan.",
+                    5500,
+                )
+            elif result.max_diagnostic_confidence is not None:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, conf={result.params.conf:.3f}, {result.views_executed} view): "
+                    f"0 kandidat lolos threshold (tertinggi sebelum threshold: {result.max_diagnostic_confidence:.4f}, "
+                    f"{duration_ms:.0f} ms).",
+                    5500,
+                )
+            else:
+                self.statusBar().showMessage(
+                    f"AHD ON ({mode_short}, conf={result.params.conf:.3f}, {result.views_executed} view): "
+                    f"Tidak ada kandidat di atas batas diagnostik ({result.inference_device.upper()}, {duration_ms:.0f} ms).",
+                    4500,
+                )
+
+    def _sync_quantitative_ahd_bbox(self) -> None:
+        """Menyinkronkan bounding box AHD terkuat ke jendela Quantitative Analysis bila sedang terbuka."""
+        qwin = getattr(self, "quantitative_window", None)
+        if qwin is None or not hasattr(qwin, "update_ahd_bbox"):
+            return
+        ahd_bbox: tuple[float, float, float, float] | None = None
+        dets = getattr(self.viewer, "_ahd_boxes", None) or ()
+        if dets:
+            top_det = max(dets, key=lambda d: float(getattr(d, "confidence", 0.0)))
+            ahd_bbox = (
+                float(getattr(top_det, "x1", 0.0)),
+                float(getattr(top_det, "y1", 0.0)),
+                float(getattr(top_det, "x2", 0.0)),
+                float(getattr(top_det, "y2", 0.0)),
+            )
+        qwin.update_ahd_bbox(ahd_bbox)
+
+    def _on_ahd_inference_failed(self, key_str: str, error_message: str) -> None:
+        """Menangani kegagalan inferensi AHD tanpa membuat GUI macet pada status PROCESSING."""
+        if getattr(self, "_is_closing", False):
+            return
+
+        clean_err = error_message.strip() or "Terjadi galat saat menjalankan inferensi AHD."
+        self.log_manager.error(
+            LogModule.AHD,
+            f"AHD inference failed: {clean_err}",
+            details={"error": clean_err},
+        )
+
+        if self._ahd_enabled and self._active_ahd_key_str == key_str:
+            self._ahd_enabled = False
+            self._active_ahd_error = clean_err
+            self.viewer.clear_ahd_detections()
+            self._set_ahd_button_state(AhdStatus.ERROR, error_message=clean_err)
+            self.statusBar().showMessage(f"AHD Error: {clean_err}", 6500)
 
     def _close_for_installer_update(self) -> None:
         """Menutup jendela utama secara normal agar installer Inno Setup dapat berjalan."""
@@ -6399,8 +8356,25 @@ class MainWindow(QMainWindow):
             if worker.isRunning():
                 worker.request_cancel()
             worker.wait(2000)
+
+        ahd_worker = getattr(self, "_ahd_worker", None)
+        if ahd_worker is not None:
+            ahd_worker.request_abort()
+            if ahd_worker.isRunning():
+                ahd_worker.wait(1500)
+        for stale_w in list(getattr(self, "_stale_ahd_workers", [])):
+            stale_w.request_abort()
+            if stale_w.isRunning():
+                stale_w.wait(1500)
+
+        if getattr(self, "quantitative_window", None) is not None:
+            self.quantitative_window.close()
         if getattr(self, "update_dialog", None) is not None:
             self.update_dialog.cancel_active_download()
             self.update_dialog.close()
+        if "PYTEST_CURRENT_TEST" not in os.environ and hasattr(self, "storage_manager"):
+            from hilalone.gui.resources import get_user_log_dir
+
+            self.storage_manager.session_log.flush_startup_fallback(get_user_log_dir() / "diagnostics")
         self._save_user_preferences()
         super().closeEvent(event)

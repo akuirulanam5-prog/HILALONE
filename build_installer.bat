@@ -1,8 +1,8 @@
 @echo off
 setlocal EnableDelayedExpansion
 rem ============================================================================
-rem  HILALONE v1.0.0 - Windows Installer Build Script (Inno Setup 7)
-rem  Mengompilasi HILALONE.iss dari dist\HILALONE\ menjadi release\HILALONE_Setup.exe
+rem  HILALONE v1.2.0 - Windows Installer Build Script (Inno Setup 7)
+rem  Mengompilasi HILALONE.iss dari dist\HILALONE\ menjadi release\HILALONE_Setup_v1.2.0.exe
 rem ============================================================================
 
 set "ROOT=%~dp0"
@@ -10,12 +10,12 @@ cd /d "%ROOT%"
 
 set "DIST_EXE=%ROOT%dist\HILALONE\HILALONE.exe"
 set "ISS_FILE=%ROOT%HILALONE.iss"
-set "OUT_EXE=%ROOT%release\HILALONE_Setup.exe"
+set "OUT_EXE=%ROOT%release\HILALONE_Setup_v1.2.0.exe"
 set "LOG_FILE=%ROOT%build\innosetup_build.log"
 set "ISCC_EXE="
 
 echo ==============================================================
-echo  HILALONE v1.0.0 - Windows Installer Build (Inno Setup 7)
+echo  HILALONE v1.2.0 - Windows Installer Build (Inno Setup 7)
 echo ==============================================================
 
 if not exist "%DIST_EXE%" (

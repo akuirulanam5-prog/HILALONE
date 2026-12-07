@@ -93,6 +93,9 @@ APP_STYLESHEET = """
 QMainWindow, QWidget#central {
     background-color: #080c14;
 }
+QPushButton, QToolButton, QCheckBox, QComboBox, QAbstractButton {
+    outline: none;
+}
 QWidget {
     color: #e2e8f0;
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -200,6 +203,80 @@ QPushButton#secondaryButton:disabled {
     background-color: #0b1120;
     color: #475569;
     border: 1px solid #172033;
+}
+
+/* Tombol Toggle Automatic Hilal Detection (AHD ALPHA) */
+QPushButton#ahdToggleButton {
+    background-color: #0f172a;
+    color: #cbd5e1;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 5px 12px;
+    min-height: 28px;
+    font-weight: 500;
+}
+QPushButton#ahdToggleButton:hover {
+    background-color: #1e293b;
+    border: 1px solid #38bdf8;
+    color: #ffffff;
+}
+QPushButton#ahdToggleButton:pressed {
+    background-color: #0f172a;
+}
+QPushButton#ahdToggleButton[ahdState="on"],
+QPushButton#ahdToggleButton:checked[ahdState="on"] {
+    background-color: #0369a1;
+    border: 1px solid #38bdf8;
+    color: #ffffff;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton[ahdState="on"]:hover {
+    background-color: #0284c7;
+    border: 1px solid #7dd3fc;
+}
+QPushButton#ahdToggleButton[ahdState="processing"] {
+    background-color: #0c4a6e;
+    border: 1px solid #f59e0b;
+    color: #fef08a;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton[ahdState="error"] {
+    background-color: #450a0a;
+    border: 1px solid #f87171;
+    color: #fecaca;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton:disabled {
+    background-color: #0b1120;
+    color: #475569;
+    border: 1px solid #172033;
+}
+
+/* Tombol Preset Confidence AHD (Standard Dark) */
+QToolButton#ahdConfButton {
+    background-color: #0f172a;
+    color: #94a3b8;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 4px 10px;
+    min-height: 28px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QToolButton#ahdConfButton:hover {
+    background-color: #1e293b;
+    border: 1px solid #38bdf8;
+    color: #ffffff;
+}
+QToolButton#ahdConfButton:disabled {
+    background-color: #0b1120;
+    color: #475569;
+    border: 1px solid #172033;
+}
+QToolButton#ahdConfButton::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 4px;
 }
 
 /* Pemilih Frame (ComboBox) */
@@ -760,6 +837,9 @@ NIGHT_VISION_RED_STYLESHEET = """
 QMainWindow, QWidget#central {
     background-color: #0d0404;
 }
+QPushButton, QToolButton, QCheckBox, QComboBox, QAbstractButton {
+    outline: none;
+}
 QWidget {
     color: #e57373;
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -867,6 +947,80 @@ QPushButton#secondaryButton:disabled {
     background-color: #0a0202;
     color: #551616;
     border: 1px solid #1a0505;
+}
+
+/* Tombol Toggle Automatic Hilal Detection (AHD ALPHA) - Night Vision Red */
+QPushButton#ahdToggleButton {
+    background-color: #110404;
+    color: #fca5a5;
+    border: 1px solid #2b0b0b;
+    border-radius: 6px;
+    padding: 5px 12px;
+    min-height: 28px;
+    font-weight: 500;
+}
+QPushButton#ahdToggleButton:hover {
+    background-color: #1a0505;
+    border: 1px solid #ef4444;
+    color: #ffffff;
+}
+QPushButton#ahdToggleButton:pressed {
+    background-color: #110404;
+}
+QPushButton#ahdToggleButton[ahdState="on"],
+QPushButton#ahdToggleButton:checked[ahdState="on"] {
+    background-color: #7f1d1d;
+    border: 1px solid #ef4444;
+    color: #ffffff;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton[ahdState="on"]:hover {
+    background-color: #991b1b;
+    border: 1px solid #f87171;
+}
+QPushButton#ahdToggleButton[ahdState="processing"] {
+    background-color: #450a0a;
+    border: 1px solid #f97316;
+    color: #fed7aa;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton[ahdState="error"] {
+    background-color: #450a0a;
+    border: 1px solid #fca5a5;
+    color: #ffffff;
+    font-weight: 600;
+}
+QPushButton#ahdToggleButton:disabled {
+    background-color: #0a0202;
+    color: #551616;
+    border: 1px solid #1a0505;
+}
+
+/* Tombol Preset Confidence AHD (Night Vision Red) */
+QToolButton#ahdConfButton {
+    background-color: #110404;
+    color: #fca5a5;
+    border: 1px solid #2b0b0b;
+    border-radius: 6px;
+    padding: 4px 10px;
+    min-height: 28px;
+    font-size: 12px;
+    font-weight: 500;
+}
+QToolButton#ahdConfButton:hover {
+    background-color: #1a0505;
+    border: 1px solid #ef4444;
+    color: #ffffff;
+}
+QToolButton#ahdConfButton:disabled {
+    background-color: #0a0202;
+    color: #551616;
+    border: 1px solid #1a0505;
+}
+QToolButton#ahdConfButton::menu-indicator {
+    subcontrol-origin: padding;
+    subcontrol-position: right center;
+    right: 4px;
 }
 
 /* ComboBox */
@@ -1232,6 +1386,10 @@ QToolButton.imageActionButton:hover {
 QToolButton.imageActionButton:pressed, QToolButton.imageActionButton:checked {
     background-color: #7f1d1d;
     border: 1px solid #ef4444;
+}
+QToolButton.imageActionButton::menu-indicator {
+    image: none;
+    width: 0px;
 }
 
 /* Menu Dropdown */

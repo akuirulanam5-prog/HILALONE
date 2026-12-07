@@ -42,9 +42,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from scipy.interpolate import PchipInterpolator
 
 from hilalone.gui.icons import create_themed_vector_icon, create_vector_icon
+from hilalone.gui.theme.main_processing_tokens import get_theme_tokens
 
 
 @dataclass
@@ -82,6 +82,8 @@ def compute_pchip_lut(points: list[tuple[float, float]], num_samples: int = 256)
         clean_xs.append(1.0)
         clean_ys.append(clean_ys[-1])
 
+    from scipy.interpolate import PchipInterpolator
+
     interpolator = PchipInterpolator(clean_xs, clean_ys)
     sample_x = np.linspace(0.0, 1.0, num_samples, dtype=np.float32)
     lut = np.clip(interpolator(sample_x), 0.0, 1.0).astype(np.float32)
@@ -107,16 +109,26 @@ def apply_curve_lut_to_array(
     lut_x = np.linspace(0.0, 1.0, 256, dtype=np.float32)
     lut_y = np.clip(np.asarray(lut_256, dtype=np.float32), 0.0, 1.0)
 
-    if norm.ndim == 2 or mode == "RGB" or norm.shape[-1] != 3:
-        # Terapkan langsung per elemen
+    if norm.ndim == 2 or norm.shape[-1] < 3:
+        # Citra Mono: terapkan langsung per elemen
         curved = np.interp(norm.ravel(), lut_x, lut_y).reshape(norm.shape)
+    elif mode == "RGB":
+        curved = norm.copy()
+        rgb_part = norm[..., :3]
+        curved[..., :3] = np.interp(rgb_part.ravel(), lut_x, lut_y).reshape(rgb_part.shape)
+    elif mode in ("RED", "GREEN", "BLUE"):
+        ch_idx = {"RED": 0, "GREEN": 1, "BLUE": 2}[mode]
+        curved = norm.copy()
+        plane = norm[..., ch_idx]
+        curved[..., ch_idx] = np.interp(plane.ravel(), lut_x, lut_y).reshape(plane.shape)
     else:
-        # Luminance-aware (mempertahankan kromatisitas RGB)
+        # Luminance-aware (mempertahankan kromatisitas RGB, alpha tetap utuh)
+        curved = norm.copy()
         r, g, b = norm[..., 0], norm[..., 1], norm[..., 2]
         lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
         lum_curved = np.interp(lum.ravel(), lut_x, lut_y).reshape(lum.shape)
         scale = np.where(lum > 1e-6, lum_curved / np.maximum(lum, 1e-6), 1.0)
-        curved = np.clip(norm * scale[..., np.newaxis], 0.0, 1.0)
+        curved[..., :3] = np.clip(norm[..., :3] * scale[..., np.newaxis], 0.0, 1.0)
 
     # Kembalikan ke rentang semula
     return (curved * diff + vmin).astype(np.float32)
@@ -153,6 +165,9 @@ def apply_curve_lut_to_pixmap(
         arr[..., 0] = np.clip(r * scale, 0, 255).astype(np.uint8)
         arr[..., 1] = np.clip(g * scale, 0, 255).astype(np.uint8)
         arr[..., 2] = np.clip(b * scale, 0, 255).astype(np.uint8)
+    elif mode in ("RED", "GREEN", "BLUE"):
+        ch_idx = {"RED": 0, "GREEN": 1, "BLUE": 2}[mode]
+        arr[..., ch_idx] = lut_u8[arr[..., ch_idx]]
     else:
         # Direct LUT lookup pada kanal RGB (kanal Alpha pada indeks 3 tetap utuh)
         arr[..., :3] = lut_u8[arr[..., :3]]
@@ -185,6 +200,8 @@ class CurveCanvas(QWidget):
         # State interaksi
         self._dragged_idx: int | None = None
         self._hovered_idx: int | None = None
+        self._is_night_vision: bool = False
+        self._active_channel_mode: str = "RGB"
 
         # Padding / margin dalam pixel
         self._margin_left = 30
@@ -263,15 +280,18 @@ class CurveCanvas(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
+        is_nv = bool(self._is_night_vision)
+        tokens = get_theme_tokens(is_nv)
+
         r = self._plot_rect()
 
         # 1. Area Latar Belakang Plot
-        painter.fillRect(r, QColor("#080d1a"))
-        painter.setPen(QPen(QColor("#1e2a45"), 1))
+        painter.fillRect(r, QColor(tokens.bg_canvas))
+        painter.setPen(QPen(QColor(tokens.border_subtle), 1))
         painter.drawRect(r)
 
         # 2. Grid Koordinat (4 grid lines = 25%, 50%, 75%)
-        grid_pen = QPen(QColor("#142038"), 1, Qt.PenStyle.DashLine)
+        grid_pen = QPen(QColor(tokens.chart_grid), 1, Qt.PenStyle.DashLine)
         font = QFont("Segoe UI", 8)
         painter.setFont(font)
         painter.setPen(grid_pen)
@@ -285,7 +305,7 @@ class CurveCanvas(QWidget):
             painter.drawLine(QPointF(r.left(), gy), QPointF(r.right(), gy))
 
         # Teks Sumbu
-        painter.setPen(QColor("#64748b"))
+        painter.setPen(QColor(tokens.text_muted))
         painter.drawText(int(r.left() - 24), int(r.bottom() + 4), "0.0")
         painter.drawText(int(r.left() - 24), int(r.top() + 8), "1.0")
         painter.drawText(int(r.left() - 4), int(r.bottom() + 18), "0")
@@ -295,7 +315,8 @@ class CurveCanvas(QWidget):
 
         # 3. Histogram Latar Belakang (jika ada)
         if self._hist_counts is not None and len(self._hist_counts) > 0:
-            hist_brush = QBrush(QColor(56, 189, 248, 40))
+            hist_color = QColor(239, 68, 68, 42) if is_nv else QColor(56, 189, 248, 40)
+            hist_brush = QBrush(hist_color)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(hist_brush)
             num_bins = len(self._hist_counts)
@@ -307,7 +328,7 @@ class CurveCanvas(QWidget):
                 painter.drawRect(QRectF(bx, by, bin_w, bh))
 
         # 4. Garis Identitas (Diagonal netral y = x)
-        ident_pen = QPen(QColor("#334155"), 1, Qt.PenStyle.DashLine)
+        ident_pen = QPen(QColor(tokens.border_active), 1, Qt.PenStyle.DashLine)
         painter.setPen(ident_pen)
         painter.drawLine(QPointF(r.left(), r.bottom()), QPointF(r.right(), r.top()))
 
@@ -321,26 +342,36 @@ class CurveCanvas(QWidget):
             pt = self._val_to_canvas(x, y)
             curve_path.lineTo(pt)
 
-        is_nv = getattr(self.parent(), "_is_night_vision", False) if self.parent() is not None else False
-        curve_color = QColor("#ef4444") if is_nv else QColor("#38bdf8")
+        ch_mode = getattr(self, "_active_channel_mode", "RGB")
+        if ch_mode == "RED":
+            curve_color = QColor("#dc2626") if is_nv else QColor("#ef4444")
+        elif ch_mode == "GREEN":
+            curve_color = QColor("#15803d") if is_nv else QColor("#22c55e")
+        elif ch_mode == "BLUE":
+            curve_color = QColor("#1d4ed8") if is_nv else QColor("#3b82f6")
+        else:
+            curve_color = QColor(tokens.chart_primary)
         curve_pen = QPen(curve_color, 2.2)
         painter.strokePath(curve_path, curve_pen)
 
-        # 6. Titik-Titik Kontrol Kurva
+        # 6. Titik-Titik Kontrol Kurva (Zero cyan/blue pada Night Vision Red)
+        halo_rgb = (239, 68, 68) if is_nv else (56, 189, 248)
+        pt_border = QColor(tokens.accent_hover)
+        pt_fill = QColor("#fca5a5") if is_nv else QColor("#ffffff")
         for i, pt in enumerate(self._points):
             c_pt = self._val_to_canvas(pt.x, pt.y)
             is_hover = (i == self._hovered_idx)
             is_drag = (i == self._dragged_idx)
 
             if is_hover or is_drag:
-                halo_pen = QPen(QColor(56, 189, 248, 120), 2)
+                halo_pen = QPen(QColor(*halo_rgb, 130), 2)
                 painter.setPen(halo_pen)
-                painter.setBrush(QColor(56, 189, 248, 50))
+                painter.setBrush(QColor(*halo_rgb, 55))
                 painter.drawEllipse(c_pt, 8, 8)
 
-            pt_pen = QPen(QColor("#0284c7"), 1.8)
+            pt_pen = QPen(pt_border, 1.8)
             painter.setPen(pt_pen)
-            painter.setBrush(QColor("#ffffff"))
+            painter.setBrush(pt_fill)
             painter.drawEllipse(c_pt, 4.5, 4.5)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -445,14 +476,15 @@ class CurvesWindow(QDialog):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.WindowType.Window)
-        self.setWindowTitle("Transformasi Kurva (Curves Adjustment) — HILALONE")
+        self.setWindowTitle("KURVA — HILALONE")
         self.setObjectName("curvesWindow")
-        self.resize(580, 440)
-        self.setMinimumSize(540, 400)
+        self.resize(620, 420)
+        self.setMinimumSize(500, 320)
 
         self._source_data: np.ndarray | None = None
         self._source_qimage: Any = None
         self._title_text: str = ""
+        self._is_night_vision: bool = bool(getattr(parent, "_is_night_vision", False)) if parent is not None else False
 
         self._build_ui()
 
@@ -466,150 +498,187 @@ class CurvesWindow(QDialog):
         self._source_data = arr
         self._source_qimage = qimg
         self._title_text = title
-        self.lbl_target_info.setText(f"Target Citra: {title}")
+        self.lbl_target_info.setText(f"Target: {title}")
         self.canvas.set_histogram_data(arr)
+
+        # Sembunyikan/nonaktifkan opsi RGB pada citra Mono (2D); tampilkan per-kanal R/G/B pada RGB/RGBA
+        is_rgb = arr is not None and arr.ndim == 3 and arr.shape[2] >= 3
+        self.combo_channel_mode.blockSignals(True)
+        self.combo_channel_mode.clear()
+        if is_rgb:
+            self.combo_channel_mode.addItem("RGB (Semua Kanal)", "RGB")
+            self.combo_channel_mode.addItem("Luminance (Netral)", "LUMINANCE")
+            self.combo_channel_mode.addItem("Red (Kanal Merah)", "RED")
+            self.combo_channel_mode.addItem("Green (Kanal Hijau)", "GREEN")
+            self.combo_channel_mode.addItem("Blue (Kanal Biru)", "BLUE")
+        else:
+            self.combo_channel_mode.addItem("Luminance (Mono)", "LUMINANCE")
+        self.combo_channel_mode.blockSignals(False)
+        self.canvas._active_channel_mode = str(self.combo_channel_mode.currentData() or "RGB")
+
         # Reset kurva ke default linear saat citra baru diatur
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.setCurrentIndex(0)
+        self.preset_combo.blockSignals(False)
         self.canvas.set_points([(0.0, 0.0), (1.0, 1.0)])
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 6, 8, 6)
+        layout.setSpacing(6)
 
-        # Header Info
+        # Header ringkas 1 baris
         header_box = QHBoxLayout()
-        header_box.setSpacing(10)
+        header_box.setSpacing(6)
 
-        is_nv = getattr(self.parent(), "_is_night_vision", False) if self.parent() is not None else False
+        self._icon_lbl = QLabel()
+        header_box.addWidget(self._icon_lbl)
 
-        icon_lbl = QLabel()
-        icon_lbl.setPixmap(create_themed_vector_icon("trending-up", night_vision=is_nv, size=24).pixmap(24, 24))
-        header_box.addWidget(icon_lbl)
+        self._title_lbl = QLabel("KURVA")
+        self._title_lbl.setObjectName("sectionHeader")
+        header_box.addWidget(self._title_lbl)
 
-        v_text = QVBoxLayout()
-        v_text.setSpacing(2)
-        title_lbl = QLabel("TRANSFORMASI KURVA (CURVES ADJUSTMENT)")
-        title_lbl.setObjectName("sectionHeader")
-        title_col = "#ef4444" if is_nv else "#38bdf8"
-        title_lbl.setStyleSheet(f"font-size: 11pt; font-weight: 700; color: {title_col};")
-
-        self.lbl_target_info = QLabel("Target Citra: Tidak ada citra")
+        self.lbl_target_info = QLabel("Target: Tidak ada citra")
         self.lbl_target_info.setObjectName("infoKey")
-        v_text.addWidget(title_lbl)
-        v_text.addWidget(self.lbl_target_info)
-        header_box.addLayout(v_text)
+        header_box.addWidget(self.lbl_target_info)
         header_box.addStretch(1)
         layout.addLayout(header_box)
 
-        # Main Body: Canvas Kiri, Panel Kontrol Kanan
+        # Main Body: Canvas Kiri, Panel Kontrol Ringkas Kanan
         body_layout = QHBoxLayout()
-        body_layout.setSpacing(14)
+        body_layout.setSpacing(10)
 
         # Canvas Kurva
         self.canvas = CurveCanvas(self)
+        self.canvas.setMinimumSize(220, 165)
         self.canvas.curve_changed.connect(self._on_curve_changed)
         self.canvas.point_hovered.connect(self._on_point_hovered)
         body_layout.addWidget(self.canvas, 1)
 
-        # Panel Sisi Kanan
+        # Panel Sisi Kanan (ringkas & terstruktur)
         right_panel = QVBoxLayout()
-        right_panel.setSpacing(10)
+        right_panel.setSpacing(6)
 
-        # 1. Preset Kurva
-        grp_preset = QGroupBox("Preset Astronomi")
-        grp_preset.setObjectName("infoSectionCard")
-        v_preset = QVBoxLayout(grp_preset)
-        v_preset.setSpacing(6)
+        # 1. Preset Kurva (1 dropdown ringkas menggantikan 4 tombol besar)
+        lbl_preset = QLabel("Preset Kurva:")
+        lbl_preset.setObjectName("infoKey")
+        right_panel.addWidget(lbl_preset)
 
-        self.btn_preset_linear = QPushButton("Identitas / Linear")
-        self.btn_preset_linear.setObjectName("secondaryButton")
-        self.btn_preset_linear.clicked.connect(self._preset_linear)
-        v_preset.addWidget(self.btn_preset_linear)
-
-        self.btn_preset_scurve = QPushButton("Kontras Sabit Hilal (S-Curve)")
-        self.btn_preset_scurve.setObjectName("secondaryButton")
-        self.btn_preset_scurve.setToolTip("Meningkatkan kontras midtone sabit hilal terhadap latar langit senja")
-        self.btn_preset_scurve.clicked.connect(self._preset_scurve)
-        v_preset.addWidget(self.btn_preset_scurve)
-
-        self.btn_preset_shadow = QPushButton("Angkat Sinyal Redup (Shadow Lift)")
-        self.btn_preset_shadow.setObjectName("secondaryButton")
-        self.btn_preset_shadow.setToolTip("Mengangkat struktur sabit tipis yang sangat redup mendekati noise background")
-        self.btn_preset_shadow.clicked.connect(self._preset_shadow_lift)
-        v_preset.addWidget(self.btn_preset_shadow)
-
-        self.btn_preset_highlight = QPushButton("Kompresi Terang (Highlight)")
-        self.btn_preset_highlight.setObjectName("secondaryButton")
-        self.btn_preset_highlight.clicked.connect(self._preset_highlight_compress)
-        v_preset.addWidget(self.btn_preset_highlight)
-
-        right_panel.addWidget(grp_preset)
+        self.preset_combo = QComboBox()
+        self.preset_combo.setMinimumHeight(26)
+        self.preset_combo.setToolTip("Pilih bentuk kurva astronomi bawaan untuk sabit hilal")
+        self.preset_combo.addItem("Linear (Identitas)", "linear")
+        self.preset_combo.addItem("S-Curve (Kontras Sabit)", "scurve")
+        self.preset_combo.addItem("Shadow Lift (Sinyal Redup)", "shadow")
+        self.preset_combo.addItem("Highlight Compress", "highlight")
+        self.preset_combo.currentIndexChanged.connect(self._on_preset_selected)
+        right_panel.addWidget(self.preset_combo)
 
         # 2. Mode Kanal
-        grp_mode = QGroupBox("Mode Pemrosesan")
-        grp_mode.setObjectName("infoSectionCard")
-        v_mode = QVBoxLayout(grp_mode)
-        v_mode.setSpacing(6)
+        lbl_mode = QLabel("Mode Kanal:")
+        lbl_mode.setObjectName("infoKey")
+        right_panel.addWidget(lbl_mode)
 
         self.combo_channel_mode = QComboBox()
+        self.combo_channel_mode.setMinimumHeight(26)
         self.combo_channel_mode.addItem("RGB (Semua Kanal)", "RGB")
         self.combo_channel_mode.addItem("Luminance (Pertahankan Warna)", "LUMINANCE")
         self.combo_channel_mode.currentIndexChanged.connect(self._on_mode_changed)
-        v_mode.addWidget(self.combo_channel_mode)
+        right_panel.addWidget(self.combo_channel_mode)
 
-        self.chk_live_preview = QCheckBox("Pratinjau Langsung (Live Preview)")
+        self.chk_live_preview = QCheckBox("Live Preview")
         self.chk_live_preview.setChecked(True)
+        self.chk_live_preview.setToolTip("Perbarui tampilan citra secara langsung saat titik kurva digeser")
         self.chk_live_preview.toggled.connect(self._on_live_preview_toggled)
-        v_mode.addWidget(self.chk_live_preview)
-
-        right_panel.addWidget(grp_mode)
+        right_panel.addWidget(self.chk_live_preview)
 
         # 3. Status Koordinat Titik
-        self.lbl_coord_status = QLabel("Klik & seret titik kontrol untuk mengatur kurva.")
+        self.lbl_coord_status = QLabel("Klik & seret titik kontrol.")
         self.lbl_coord_status.setObjectName("infoKey")
         self.lbl_coord_status.setWordWrap(True)
         right_panel.addWidget(self.lbl_coord_status)
 
         right_panel.addStretch(1)
-        body_layout.addLayout(right_panel, 0)
-        layout.addLayout(body_layout, 1)
 
-        # Footer Action Buttons
+        # Footer Action Buttons compact
         footer_layout = QHBoxLayout()
-        footer_layout.setSpacing(8)
+        footer_layout.setSpacing(6)
 
-        self.btn_apply = QPushButton("Terapkan (Apply)")
+        self.btn_apply = QPushButton("Terapkan")
         self.btn_apply.setObjectName("startAutoProcessButton")
-        self.btn_apply.setIcon(create_themed_vector_icon("check", night_vision=is_nv, size=16))
-        self.btn_apply.setIconSize(QSize(16, 16))
-        self.btn_apply.setMinimumHeight(32)
-        self.btn_apply.setToolTip("Terapkan kurva secara permanen ke tampilan citra aktif")
+        self.btn_apply.setMinimumHeight(28)
+        self.btn_apply.setToolTip("Terapkan kurva ke tampilan citra aktif")
         self.btn_apply.clicked.connect(self._on_apply_clicked)
         footer_layout.addWidget(self.btn_apply, 1)
 
         self.btn_reset = QPushButton("Reset")
         self.btn_reset.setObjectName("secondaryButton")
-        self.btn_reset.setIcon(create_themed_vector_icon("refresh-cw", night_vision=is_nv, size=14))
-        self.btn_reset.setIconSize(QSize(14, 14))
-        self.btn_reset.setMinimumHeight(32)
+        self.btn_reset.setMinimumHeight(28)
+        self.btn_reset.setToolTip("Kembalikan kurva ke garis lurus (identitas)")
         self.btn_reset.clicked.connect(self._on_reset_clicked)
         footer_layout.addWidget(self.btn_reset, 0)
 
         self.btn_close = QPushButton("Tutup")
         self.btn_close.setObjectName("secondaryButton")
-        self.btn_close.setIcon(create_themed_vector_icon("x", night_vision=is_nv, size=14))
-        self.btn_close.setIconSize(QSize(14, 14))
-        self.btn_close.setMinimumHeight(32)
-        self.btn_close.clicked.connect(self.close)
+        self.btn_close.setMinimumHeight(28)
+        self.btn_close.setToolTip("Tutup panel Kurva")
+        self.btn_close.clicked.connect(self._on_close_clicked)
         footer_layout.addWidget(self.btn_close, 0)
 
-        layout.addLayout(footer_layout)
+        right_panel.addLayout(footer_layout)
+
+        right_container = QWidget()
+        right_container.setMinimumWidth(268)
+        right_container.setMaximumWidth(300)
+        right_container.setLayout(right_panel)
+        body_layout.addWidget(right_container, 0)
+        layout.addLayout(body_layout, 1)
+
+        self.set_night_vision(self._is_night_vision)
+
+    def set_night_vision(self, is_night_vision: bool) -> None:
+        """Menyelaraskan seluruh warna kanvas, titik kontrol, judul, dan ikon dengan tema aktif."""
+        self._is_night_vision = bool(is_night_vision)
+        self.canvas._is_night_vision = self._is_night_vision
+        tokens = get_theme_tokens(self._is_night_vision)
+        self._icon_lbl.setPixmap(
+            create_themed_vector_icon("trending-up", night_vision=self._is_night_vision, size=18).pixmap(18, 18)
+        )
+        self._title_lbl.setStyleSheet(f"font-size: 9.5pt; font-weight: 700; color: {tokens.accent};")
+        self.btn_apply.setIcon(create_themed_vector_icon("check", night_vision=self._is_night_vision, size=14))
+        self.btn_apply.setIconSize(QSize(14, 14))
+        self.btn_reset.setIcon(create_themed_vector_icon("refresh-cw", night_vision=self._is_night_vision, size=13))
+        self.btn_reset.setIconSize(QSize(13, 13))
+        self.btn_close.setIcon(create_themed_vector_icon("x", night_vision=self._is_night_vision, size=13))
+        self.btn_close.setIconSize(QSize(13, 13))
+        self.canvas.update()
+
+    def _on_preset_selected(self, _index: int) -> None:
+        preset_key = self.preset_combo.currentData()
+        if preset_key == "scurve":
+            self._preset_scurve()
+        elif preset_key == "shadow":
+            self._preset_shadow_lift()
+        elif preset_key == "highlight":
+            self._preset_highlight_compress()
+        else:
+            self._preset_linear()
+
+    def _on_close_clicked(self) -> None:
+        """Menutup dock parent jika tertanam di QDockWidget, atau menutup dialog jika berdiri sendiri."""
+        parent = self.parentWidget()
+        while parent is not None:
+            if parent.metaObject().className() == "QDockWidget":
+                parent.hide()
+                return
+            parent = parent.parentWidget()
+        self.close()
 
     def mark_applied(self) -> None:
         """Memberi indikasi visual bahwa kurva berhasil diterapkan ke citra."""
-        self.btn_apply.setText("Berhasil Diterapkan!")
-        self.lbl_coord_status.setText("Transformasi kurva berhasil diterapkan ke citra.")
-        QTimer.singleShot(1800, lambda: self.btn_apply.setText("Terapkan (Apply)"))
+        self.btn_apply.setText("Diterapkan!")
+        self.lbl_coord_status.setText("Kurva berhasil diterapkan ke citra.")
+        QTimer.singleShot(1800, lambda: self.btn_apply.setText("Terapkan"))
 
     def _on_point_hovered(self, msg: str) -> None:
         self.lbl_coord_status.setText(msg)
@@ -628,9 +697,11 @@ class CurvesWindow(QDialog):
             self.reset_requested.emit()
 
     def _on_mode_changed(self, _idx: int) -> None:
+        mode = str(self.combo_channel_mode.currentData() or "RGB")
+        self.canvas._active_channel_mode = mode
+        self.canvas.update()
         if self.chk_live_preview.isChecked():
             lut = self.canvas.get_lut()
-            mode = self.combo_channel_mode.currentData()
             self.preview_requested.emit(lut, mode)
 
     def _on_apply_clicked(self) -> None:

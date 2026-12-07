@@ -29,15 +29,19 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPushButton,
+    QSplitter,
     QTableWidget,
     QTableWidgetItem,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from hilalone.gui.icons import create_themed_vector_icon, create_vector_icon
+from hilalone.gui.theme.main_processing_tokens import get_theme_tokens
 from hilalone.input_manager.image_reader import ImageInfo
 
 _FITS_PROTECTED_KEYWORDS = frozenset({
@@ -68,204 +72,274 @@ class ImageInformationDialog(QDialog):
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Image Information & Metadata Editor")
-        self.resize(750, 520)
-        self.setMinimumSize(540, 360)
+        self.setWindowTitle("Informasi Citra — HILALONE")
+        self.resize(660, 440)
+        self.setMinimumSize(520, 320)
 
         self.info = info
         self._base_cards: list[tuple[str, str, str]] = []
         # custom_metadata: dict of key -> (value, comment)
         self.custom_metadata: dict[str, tuple[str, str]] = dict(custom_metadata or {})
         self._user_added_keys: set[str] = set(self.custom_metadata.keys())
+        self._row_categories: list[str] = []
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(10)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(6)
 
-        self._is_night_vision: bool = getattr(parent, "_is_night_vision", False)
+        self._is_night_vision: bool = bool(getattr(parent, "_is_night_vision", False)) if parent is not None else False
 
-        # Header keterangan sumber
-        header_text = "Metadata Berkas Citra"
+        # Header ringkas: judul + kotak pencarian langsung
+        top_row = QHBoxLayout()
+        top_row.setSpacing(8)
+
+        header_text = "INFORMASI CITRA"
         if info is not None:
-            header_text = f"Metadata: {info.file_name} ({info.file_format})"
+            header_text = f"INFORMASI CITRA — {info.file_name} ({info.file_format})"
         self.lbl_title = QLabel(header_text)
-        title_color = "#ef4444" if self._is_night_vision else "#60a5fa"
-        self.lbl_title.setStyleSheet(f"font-size: 11pt; font-weight: bold; color: {title_color};")
-        layout.addWidget(self.lbl_title)
+        top_row.addWidget(self.lbl_title, 1)
 
-        # Tabel 3 kolom
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Cari metadata...")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setFixedWidth(210)
+        self.search_input.setMinimumHeight(26)
+        self.search_input.setToolTip("Saring properti metadata berdasarkan kata kunci, nilai, atau catatan")
+        self.search_input.textChanged.connect(self._apply_filter)
+        top_row.addWidget(self.search_input, 0)
+
+        layout.addLayout(top_row)
+
+        # Body Property Inspector: Kategori di kiri + Daftar Properti rapat tanpa celah lebar
+        self._body_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self._body_splitter.setHandleWidth(1)
+        self._body_splitter.setChildrenCollapsible(False)
+
+        self.category_list = QListWidget()
+        self.category_list.setFixedWidth(128)
+        self.category_list.addItems(["Semua", "File & Citra", "Sensor", "FITS / Header", "Catatan"])
+        self.category_list.setCurrentRow(0)
+        self.category_list.setToolTip("Kelompokkan properti metadata berdasarkan kategori")
+        self.category_list.currentRowChanged.connect(self._apply_filter)
+        self._body_splitter.addWidget(self.category_list)
+
+        # Tabel Property Inspector 3 kolom (tanpa nomor baris, tanpa grid spreadsheet keras)
         self.table = QTableWidget()
         self.table.setColumnCount(3)
-        self.table.setHorizontalHeaderLabels(["KEYWORD", "VALUE", "COMMENT"])
+        self.table.setHorizontalHeaderLabels(["PROPERTY", "VALUE", "NOTE"])
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(24)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(True)
-        
-        # Set palet eksplisit agar gaya sistem Windows tidak menimpa warna gelap
-        pal = self.table.palette()
-        if self._is_night_vision:
-            pal.setColor(QPalette.ColorRole.Base, QColor("#060101"))
-            pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#0a0202"))
-            pal.setColor(QPalette.ColorRole.Text, QColor("#fca5a5"))
-            self.table.setStyleSheet(
-                """
-                QTableWidget {
-                    background-color: #060101;
-                    alternate-background-color: #0a0202;
-                    gridline-color: #1a0505;
-                    color: #fca5a5;
-                    border: 1px solid #2b0b0b;
-                    border-radius: 5px;
-                }
-                QTableWidget::item {
-                    background-color: transparent;
-                    color: #fca5a5;
-                }
-                QTableWidget::item:alternate {
-                    background-color: #0a0202;
-                }
-                QTableWidget::item:selected {
-                    background-color: #7f1d1d;
-                    color: #ffffff;
-                }
-                QTableWidget::item:hover {
-                    background-color: #1a0505;
-                }
-                QHeaderView {
-                    background-color: #0a0202;
-                }
-                QHeaderView::section {
-                    background-color: #0a0202;
-                    color: #ef4444;
-                    border: 1px solid #2b0b0b;
-                    padding: 4px;
-                    font-weight: 600;
-                }
-                QTableCornerButton::section {
-                    background-color: #0a0202;
-                    border: 1px solid #2b0b0b;
-                }
-                """
-            )
-        else:
-            pal.setColor(QPalette.ColorRole.Base, QColor("#070d18"))
-            pal.setColor(QPalette.ColorRole.AlternateBase, QColor("#0d1527"))
-            pal.setColor(QPalette.ColorRole.Text, QColor("#e2e8f0"))
-            self.table.setStyleSheet(
-                """
-                QTableWidget {
-                    background-color: #070d18;
-                    alternate-background-color: #0d1527;
-                    gridline-color: #17243c;
-                    color: #e2e8f0;
-                    border: 1px solid #1e2a45;
-                    border-radius: 5px;
-                }
-                QTableWidget::item {
-                    background-color: transparent;
-                    color: #e2e8f0;
-                }
-                QTableWidget::item:alternate {
-                    background-color: #0d1527;
-                }
-                QTableWidget::item:selected {
-                    background-color: #1e3a8a;
-                    color: #ffffff;
-                }
-                QTableWidget::item:hover {
-                    background-color: #132038;
-                }
-                QHeaderView {
-                    background-color: #0e1628;
-                }
-                QHeaderView::section {
-                    background-color: #0e1628;
-                    color: #93a6cc;
-                    border: 1px solid #1e2a45;
-                    padding: 4px;
-                    font-weight: 600;
-                }
-                QTableCornerButton::section {
-                    background-color: #0e1628;
-                    border: 1px solid #1e2a45;
-                }
-                """
-            )
-        self.table.setPalette(pal)
-        self.table.verticalHeader().setDefaultSectionSize(26)
+        self.table.setAlternatingRowColors(False)
+        self.table.setShowGrid(False)
         self.table.itemSelectionChanged.connect(self._on_table_selection_changed)
-        layout.addWidget(self.table, 1)
+        self._body_splitter.addWidget(self.table)
 
-        # Action Buttons bar
+        self._body_splitter.setStretchFactor(0, 0)
+        self._body_splitter.setStretchFactor(1, 1)
+        self._body_splitter.setSizes([128, 512])
+        layout.addWidget(self._body_splitter, 1)
+
+        # Action Bar Compact (tombol icon-only dengan tooltip)
         btn_bar = QHBoxLayout()
-        btn_bar.setSpacing(8)
+        btn_bar.setSpacing(4)
 
-        self.btn_copy_sel = QPushButton("Copy Selected")
-        self.btn_copy_sel.setObjectName("secondaryButton")
-        self.btn_copy_sel.setIcon(
-            create_themed_vector_icon("copy", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_copy_sel.setIconSize(QSize(14, 14))
-        self.btn_copy_sel.clicked.connect(self._copy_selected)
+        def _make_icon_btn(tooltip: str, accessible_name: str, slot: Any) -> QToolButton:
+            btn = QToolButton()
+            btn.setObjectName("viewerActionButton")
+            btn.setFixedSize(28, 28)
+            btn.setIconSize(QSize(14, 14))
+            btn.setToolTip(tooltip)
+            btn.setAccessibleName(accessible_name)
+            btn.clicked.connect(slot)
+            return btn
+
+        self.btn_copy_sel = _make_icon_btn("Salin baris metadata terpilih", "Salin Terpilih", self._copy_selected)
         btn_bar.addWidget(self.btn_copy_sel)
 
-        self.btn_copy_all = QPushButton("Copy All")
-        self.btn_copy_all.setObjectName("secondaryButton")
-        self.btn_copy_all.setIcon(
-            create_themed_vector_icon("clipboard", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_copy_all.setIconSize(QSize(14, 14))
-        self.btn_copy_all.clicked.connect(self._copy_all)
+        self.btn_copy_all = _make_icon_btn("Salin seluruh metadata ke clipboard", "Salin Semua", self._copy_all)
         btn_bar.addWidget(self.btn_copy_all)
 
-        btn_bar.addSpacing(12)
+        btn_bar.addSpacing(8)
 
-        self.btn_edit = QPushButton("Edit...")
-        self.btn_edit.setObjectName("secondaryButton")
-        self.btn_edit.setIcon(
-            create_themed_vector_icon("edit-3", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_edit.setIconSize(QSize(14, 14))
-        self.btn_edit.clicked.connect(self._edit_selected_row)
+        self.btn_edit = _make_icon_btn("Edit nilai metadata terpilih", "Edit Metadata", self._edit_selected_row)
         btn_bar.addWidget(self.btn_edit)
 
-        self.btn_add = QPushButton("Add...")
-        self.btn_add.setObjectName("secondaryButton")
-        self.btn_add.setIcon(
-            create_themed_vector_icon("plus", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_add.setIconSize(QSize(14, 14))
-        self.btn_add.clicked.connect(self._add_custom_keyword)
+        self.btn_add = _make_icon_btn("Tambah catatan/keyword metadata kustom", "Tambah Metadata", self._add_custom_keyword)
         btn_bar.addWidget(self.btn_add)
 
-        self.btn_delete = QPushButton("Delete")
-        self.btn_delete.setObjectName("secondaryButton")
-        self.btn_delete.setIcon(
-            create_themed_vector_icon("trash-2", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_delete.setIconSize(QSize(14, 14))
-        self.btn_delete.clicked.connect(self._delete_custom_keyword)
+        self.btn_delete = _make_icon_btn("Hapus metadata kustom terpilih", "Hapus Metadata", self._delete_custom_keyword)
         btn_bar.addWidget(self.btn_delete)
+
+        btn_bar.addSpacing(8)
+        self.lbl_count = QLabel("0 item")
+        self.lbl_count.setObjectName("infoKey")
+        btn_bar.addWidget(self.lbl_count)
 
         btn_bar.addStretch(1)
 
-        self.btn_close = QPushButton("Close")
+        self.btn_close = QPushButton("Tutup")
         self.btn_close.setObjectName("secondaryButton")
-        self.btn_close.setIcon(
-            create_themed_vector_icon("x", night_vision=self._is_night_vision, size=14)
-        )
-        self.btn_close.setIconSize(QSize(14, 14))
+        self.btn_close.setMinimumHeight(28)
+        self.btn_close.setToolTip("Tutup jendela Informasi Citra")
         self.btn_close.clicked.connect(self.accept)
         btn_bar.addWidget(self.btn_close)
 
         layout.addLayout(btn_bar)
 
+        self._apply_theme_styles()
         self._populate_table()
         self._on_table_selection_changed()
+
+    def set_night_vision(self, is_night_vision: bool) -> None:
+        """Menyelaraskan warna Property Inspector, ikon, dan teks baris dengan mode tema aktif."""
+        self._is_night_vision = bool(is_night_vision)
+        self._apply_theme_styles()
+        self._populate_table()
+
+    def _apply_theme_styles(self) -> None:
+        tokens = get_theme_tokens(self._is_night_vision)
+        self.lbl_title.setStyleSheet(f"font-size: 9.5pt; font-weight: 700; color: {tokens.accent};")
+        self._body_splitter.setStyleSheet(f"QSplitter::handle {{ background-color: {tokens.border_subtle}; }}")
+
+        icon_btn_qss = f"""
+            QToolButton {{
+                background-color: {tokens.bg_panel};
+                border: 1px solid {tokens.border_subtle};
+                border-radius: 4px;
+                padding: 4px;
+            }}
+            QToolButton:hover {{
+                background-color: {tokens.bg_surface};
+                border-color: {tokens.accent};
+            }}
+            QToolButton:disabled {{
+                background-color: {tokens.bg_canvas};
+                border-color: {tokens.border_subtle};
+                opacity: 0.45;
+            }}
+        """
+        for btn in (self.btn_copy_sel, self.btn_copy_all, self.btn_edit, self.btn_add, self.btn_delete):
+            btn.setStyleSheet(icon_btn_qss)
+
+        self.category_list.setStyleSheet(
+            f"""
+            QListWidget {{
+                background-color: {tokens.bg_panel};
+                color: {tokens.text_secondary};
+                border: 1px solid {tokens.border_subtle};
+                border-radius: 4px;
+                padding: 3px;
+                font-size: 8.5pt;
+            }}
+            QListWidget::item {{
+                padding: 5px 8px;
+                border-radius: 3px;
+            }}
+            QListWidget::item:selected {{
+                background-color: {tokens.accent_subtle};
+                color: {tokens.text_primary};
+                font-weight: 600;
+            }}
+            QListWidget::item:hover:!selected {{
+                background-color: {tokens.bg_surface};
+            }}
+            """
+        )
+
+        pal = self.table.palette()
+        pal.setColor(QPalette.ColorRole.Base, QColor(tokens.bg_canvas))
+        pal.setColor(QPalette.ColorRole.Text, QColor(tokens.text_primary))
+        self.table.setPalette(pal)
+        self.table.setStyleSheet(
+            f"""
+            QTableWidget {{
+                background-color: {tokens.bg_canvas};
+                color: {tokens.text_primary};
+                border: 1px solid {tokens.border_subtle};
+                border-radius: 4px;
+                outline: none;
+            }}
+            QTableWidget::item {{
+                padding: 2px 6px;
+                border-bottom: 1px solid {tokens.border_subtle};
+            }}
+            QTableWidget::item:selected {{
+                background-color: {tokens.accent_subtle};
+                color: {tokens.text_primary};
+            }}
+            QTableWidget::item:hover:!selected {{
+                background-color: {tokens.bg_surface};
+            }}
+            QHeaderView::section {{
+                background-color: {tokens.bg_panel};
+                color: {tokens.text_muted};
+                border: none;
+                border-bottom: 1px solid {tokens.border_subtle};
+                padding: 4px 6px;
+                font-size: 8pt;
+                font-weight: 600;
+            }}
+            """
+        )
+
+        nv = self._is_night_vision
+        self.btn_copy_sel.setIcon(create_themed_vector_icon("copy", night_vision=nv, size=14))
+        self.btn_copy_all.setIcon(create_themed_vector_icon("clipboard", night_vision=nv, size=14))
+        self.btn_edit.setIcon(create_themed_vector_icon("edit-3", night_vision=nv, size=14))
+        self.btn_add.setIcon(create_themed_vector_icon("plus", night_vision=nv, size=14))
+        self.btn_delete.setIcon(create_themed_vector_icon("trash-2", night_vision=nv, size=14))
+        self.btn_close.setIcon(create_themed_vector_icon("x", night_vision=nv, size=13))
+        self.btn_close.setIconSize(QSize(13, 13))
+
+    @staticmethod
+    def _classify_keyword(kw: str, is_custom: bool) -> str:
+        """Mengelompokkan keyword metadata ke kategori Property Inspector."""
+        k = kw.upper()
+        if is_custom or k in {"COMMENT", "HISTORY", "NOTES", "OBSERVER", "OBJECT"}:
+            return "Catatan"
+        if k in _FITS_PROTECTED_KEYWORDS or k.startswith(("FITS", "CRVAL", "CRPIX", "CDELT", "CTYPE", "WCS", "DATE")):
+            return "FITS / Header"
+        if any(tok in k for tok in ("GAIN", "EXP", "ISO", "TEMP", "CCD", "CAM", "TELESCOP", "INSTRUME", "BAYER", "BIN", "PIXEL", "FILTER")):
+            return "Sensor"
+        return "File & Citra"
+
+    def _apply_filter(self) -> None:
+        """Menyaring baris properti berdasarkan kotak pencarian dan kategori aktif."""
+        query = self.search_input.text().strip().lower()
+        selected_cat = "Semua"
+        cur_item = self.category_list.currentItem()
+        if cur_item is not None:
+            selected_cat = cur_item.text()
+
+        visible_count = 0
+        for row in range(self.table.rowCount()):
+            cat = self._row_categories[row] if row < len(self._row_categories) else "File & Citra"
+            cat_ok = (selected_cat == "Semua") or (cat == selected_cat)
+            if not cat_ok:
+                self.table.setRowHidden(row, True)
+                continue
+
+            if not query:
+                self.table.setRowHidden(row, False)
+                visible_count += 1
+                continue
+
+            matched = False
+            for col in range(3):
+                it = self.table.item(row, col)
+                if it is not None and query in it.text().lower():
+                    matched = True
+                    break
+            self.table.setRowHidden(row, not matched)
+            if matched:
+                visible_count += 1
+
+        self.lbl_count.setText(f"{visible_count} / {self.table.rowCount()} properti")
 
     def _on_table_selection_changed(self) -> None:
         selected_rows = sorted(set(idx.row() for idx in self.table.selectedIndexes()))
@@ -422,7 +496,9 @@ class ImageInformationDialog(QDialog):
                 items_to_add.append((key, val, com, True))
 
         # Masukkan ke tabel
+        self._row_categories = []
         self.table.setRowCount(len(items_to_add))
+        tokens = get_theme_tokens(self._is_night_vision)
         for row, (k, v, c, is_custom) in enumerate(items_to_add):
             k_item = QTableWidgetItem(k)
             k_item.setFlags(k_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
@@ -433,48 +509,48 @@ class ImageInformationDialog(QDialog):
             c_item = QTableWidgetItem(c)
             c_item.setFlags(c_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
-            # Latar belakang eksplisit per baris bergantian untuk menjamin kontras tinggi
-            if self._is_night_vision:
-                bg_color = QColor("#0a0202") if (row % 2 == 1) else QColor("#060101")
-            else:
-                bg_color = QColor("#0d1527") if (row % 2 == 1) else QColor("#070d18")
+            bg_color = QColor(tokens.bg_panel) if (row % 2 == 1) else QColor(tokens.bg_canvas)
             k_item.setBackground(bg_color)
             v_item.setBackground(bg_color)
             c_item.setBackground(bg_color)
 
-            # Highlight jika kustom atau struktural
+            # Highlight jika kustom atau struktural (berbasis ThemeTokenSet)
+            tokens = get_theme_tokens(self._is_night_vision)
             if self._is_night_vision:
                 if k in _FITS_PROTECTED_KEYWORDS:
                     k_item.setToolTip("Keyword struktural FITS: Dilindungi dari perubahan.")
-                    k_item.setForeground(QColor("#f87171"))  # Merah terang terproteksi
+                    k_item.setForeground(QColor("#f87171"))
                     v_item.setForeground(QColor("#fecaca"))
-                    c_item.setForeground(QColor("#b91c1c"))
+                    c_item.setForeground(QColor(tokens.text_muted))
                 elif is_custom:
-                    k_item.setForeground(QColor("#ef4444"))  # Merah aksen custom
-                    v_item.setForeground(QColor("#fca5a5"))
-                    c_item.setForeground(QColor("#b91c1c"))
+                    k_item.setForeground(QColor(tokens.accent))
+                    v_item.setForeground(QColor(tokens.text_primary))
+                    c_item.setForeground(QColor(tokens.text_muted))
                 else:
-                    k_item.setForeground(QColor("#fca5a5"))
-                    v_item.setForeground(QColor("#fecaca"))
-                    c_item.setForeground(QColor("#b91c1c"))
+                    k_item.setForeground(QColor(tokens.text_secondary))
+                    v_item.setForeground(QColor(tokens.text_primary))
+                    c_item.setForeground(QColor(tokens.text_muted))
             else:
                 if k in _FITS_PROTECTED_KEYWORDS:
                     k_item.setToolTip("Keyword struktural FITS: Dilindungi dari perubahan.")
-                    k_item.setForeground(QColor("#fbbf24"))  # Warm Amber / Gold
-                    v_item.setForeground(QColor("#fef08a"))  # Light amber for value
-                    c_item.setForeground(QColor("#94a3b8"))  # Muted slate
+                    k_item.setForeground(QColor(tokens.status_warning))
+                    v_item.setForeground(QColor("#fef08a"))
+                    c_item.setForeground(QColor(tokens.text_muted))
                 elif is_custom:
-                    k_item.setForeground(QColor("#38bdf8"))  # Sky Cyan
-                    v_item.setForeground(QColor("#7dd3fc"))  # Light cyan
-                    c_item.setForeground(QColor("#94a3b8"))
+                    k_item.setForeground(QColor(tokens.accent))
+                    v_item.setForeground(QColor("#7dd3fc"))
+                    c_item.setForeground(QColor(tokens.text_muted))
                 else:
-                    k_item.setForeground(QColor("#cbd5e1"))  # Off-white / light slate
-                    v_item.setForeground(QColor("#f8fafc"))  # Crisp bright white
-                    c_item.setForeground(QColor("#94a3b8"))  # Muted slate
+                    k_item.setForeground(QColor(tokens.text_secondary))
+                    v_item.setForeground(QColor(tokens.text_primary))
+                    c_item.setForeground(QColor(tokens.text_muted))
 
             self.table.setItem(row, 0, k_item)
             self.table.setItem(row, 1, v_item)
             self.table.setItem(row, 2, c_item)
+            self._row_categories.append(self._classify_keyword(k, is_custom))
+
+        self._apply_filter()
 
     def _copy_selected(self) -> str:
         """Menyalin baris terpilih ke clipboard."""

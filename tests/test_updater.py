@@ -183,7 +183,7 @@ def test_check_for_updates_up_to_date() -> None:
 
 def test_check_for_updates_available_and_legacy_installer_compat() -> None:
     # Menguji pengenalan nama installer v1.0 style (`HILALONE_Setup_v1.0.exe`), v1.1.0, dan versi di atas __version__
-    payload = _make_release_payload(tag_name="v1.2.0", asset_name="HILALONE_Setup_v1.2.0.exe")
+    payload = _make_release_payload(tag_name="v1.3.0", asset_name="HILALONE_Setup_v1.3.0.exe")
     raw = json.dumps(payload).encode("utf-8")
     opener = lambda req, timeout=15: _FakeResponse(raw)
 
@@ -191,7 +191,7 @@ def test_check_for_updates_available_and_legacy_installer_compat() -> None:
     assert result.status == UpdateStatus.UPDATE_AVAILABLE
     assert result.is_update_available is True
     assert result.installer_asset is not None
-    assert result.installer_asset.name == "HILALONE_Setup_v1.2.0.exe"
+    assert result.installer_asset.name == "HILALONE_Setup_v1.3.0.exe"
 
     # Pastikan jalur upgrade dari v1.0.0 ke v1.1.0 serta aset v1.0.0 tetap kompatibel
     payload_110 = _make_release_payload(tag_name="v1.1.0", asset_name="HILALONE_Setup_v1.1.0.exe")

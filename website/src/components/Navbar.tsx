@@ -10,11 +10,11 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "#fitur", id: "fitur", label: "Fitur" },
+  { href: "#kuantitatif", id: "kuantitatif", label: "Kuantitatif" },
   { href: "#alur-kerja", id: "alur-kerja", label: "Alur Kerja" },
   { href: "#antarmuka", id: "antarmuka", label: "Antarmuka" },
-  { href: "#tentang", id: "tentang", label: "Tentang" },
   { href: "#spesifikasi", id: "spesifikasi", label: "Spesifikasi" },
-  { href: "#roadmap", id: "roadmap", label: "Roadmap" },
+  { href: "#roadmap", id: "roadmap", label: "Rilis" },
   { href: "#faq", id: "faq", label: "FAQ" },
 ];
 

@@ -20,7 +20,8 @@ from pathlib import Path
 import threading
 from typing import TYPE_CHECKING, Any
 
-import numpy as np
+if TYPE_CHECKING:
+    import numpy as np
 
 from hilalone.core.logging.log_event import (
     LogModule,
@@ -28,9 +29,14 @@ from hilalone.core.logging.log_event import (
     ProcessingRunSummary,
     format_duration,
 )
+from hilalone.core.logging.log_formatter import (
+    format_confidence_pct,
+    format_id_decimal,
+)
 from hilalone.core.logging.logger import HilaloneLogger
 
 if TYPE_CHECKING:
+    from hilalone.ahd.models import AhdInferenceResult
     from hilalone.input_manager.image_reader import ImageInfo
     from hilalone.input_manager.models import (
         InputMode,
@@ -88,6 +94,22 @@ def _format_channels_label(info: ImageInfo) -> str:
     return str(info.channels or "Unknown")
 
 
+def _format_channels_short(info: ImageInfo) -> str:
+    if info.raw_metadata is not None and info.raw_metadata.is_cfa_mosaic:
+        pat = info.raw_metadata.cfa_pattern_str or "CFA"
+        return f"CFA {pat}"
+    if info.ser_metadata is not None and info.ser_metadata.is_cfa_mosaic:
+        pat = info.ser_metadata.cfa_pattern_str or "CFA"
+        return f"CFA {pat}"
+    if info.channels == 1:
+        return "Mono"
+    if info.channels == 3:
+        return "RGB"
+    if info.channels == 4:
+        return "RGBA"
+    return f"{info.channels} ch" if info.channels else "Unknown"
+
+
 def log_image_input_loaded(
     logger: HilaloneLogger,
     info: ImageInfo,
@@ -99,11 +121,12 @@ def log_image_input_loaded(
     """Mencatat informasi pembukaan berkas/sequence gambar sesuai tingkat Detail (NORMAL/VERBOSE/DEBUG)."""
     reader_name = _determine_reader_name(info)
     ch_label = _format_channels_label(info)
+    ch_short = _format_channels_short(info)
     dtype_str = info.dtype_str or "float32"
-    bit_depth_str = f"{info.original_bit_depth}-bit" if info.original_bit_depth else "Unknown"
+    bit_depth_str = f"{info.original_bit_depth}-bit" if info.original_bit_depth else dtype_str
 
-    # NORMAL: Ringkasan pembukaan berkas, format, dan jumlah frame
-    logger.info(
+    # VERBOSE: Pembukaan awal (tidak menduplikasi ringkasan NORMAL)
+    logger.verbose(
         LogModule.INPUT,
         f"Opening {input_mode_label}: {info.file_name}",
         details={
@@ -292,15 +315,45 @@ def log_image_input_loaded(
             },
         )
 
+    verbose_summary_lines = [
+        f"Berkas: {info.file_name} | Format: {info.file_format} | Loader: {reader_name}",
+        f"Resolusi: {info.width} × {info.height} px | Kanal: {ch_label} | Bit depth: {bit_depth_str} ({dtype_str})",
+        f"Jumlah frame: {frame_count} | Waktu buka: {format_id_decimal(duration_ms, 1)} ms",
+    ]
+    debug_summary_lines = [
+        f"Path sumber: {info.path}",
+        f"Stored shape=({info.stored_height}, {info.stored_width}), Active shape=({info.height}, {info.width}), "
+        f"dtype={dtype_str}, orientation_applied={info.orientation_applied}, hdu={info.hdu_index}, page={info.page_index}",
+    ]
+
+    if frame_count <= 1 and input_mode_label == "Single Image":
+        normal_msg = (
+            f"Gambar dibuka: {info.file_name} | {info.file_format} | "
+            f"{info.width} × {info.height} px | {ch_short} {bit_depth_str}"
+        )
+    else:
+        normal_msg = (
+            f"{input_mode_label} loaded successfully. "
+            f"({info.file_name} | {info.file_format} | {info.width} × {info.height} px | "
+            f"{ch_short} {bit_depth_str} | {frame_count} frame)"
+        )
+
     logger.success(
         LogModule.INPUT,
-        f"{input_mode_label} loaded successfully.",
+        normal_msg,
         format_duration(duration_ms=duration_ms),
         details={
             "filename": info.file_name,
+            "format": info.file_format,
+            "resolution": f"{info.width}x{info.height}",
+            "channels": ch_short,
+            "bit_depth": bit_depth_str,
             "frame_count": frame_count,
+            "loader": reader_name,
             "duration_ms": round(duration_ms, 3),
         },
+        verbose_lines=verbose_summary_lines,
+        debug_lines=debug_summary_lines,
     )
     if frame_count == 1:
         logger.timeline_tracker.update_source_snapshot(single_info=info)
@@ -923,6 +976,8 @@ def log_pipeline_execution_details(
 
     # VERBOSE: Parameter aktual transformasi histogram
     if logger.is_verbose_enabled:
+        import numpy as np
+
         hist_params: dict[str, Any] = {
             "stretch_method": stretch_name,
             "input_branch": in_branch,
@@ -1075,6 +1130,8 @@ def log_output_saved(
             "file_size_bytes": file_size,
         }
         if data_array is not None and data_array.size > 0:
+            import numpy as np
+
             h, w = data_array.shape[:2]
             ch = data_array.shape[2] if data_array.ndim == 3 else 1
             verb_details["dimensions"] = f"{w}×{h} px ({ch} ch)"
@@ -1151,3 +1208,260 @@ def log_output_saved(
             f"Output verification failed for '{saved_path.name}'.",
             details={"location": str(saved_path)},
         )
+
+
+def _format_xyxy_id(xyxy: tuple[float, float, float, float]) -> str:
+    return (
+        f"[{format_id_decimal(xyxy[0], 1)}, {format_id_decimal(xyxy[1], 1)}, "
+        f"{format_id_decimal(xyxy[2], 1)}, {format_id_decimal(xyxy[3], 1)}]"
+    )
+
+
+def _format_orient_label(deg: int | None) -> str:
+    if deg is None:
+        return "0°"
+    d = int(deg) % 360
+    if d == 90:
+        return "90° CW"
+    if d == 270:
+        return "270° CCW"
+    return f"{d}°"
+
+
+def log_ahd_inference_result(
+    logger: HilaloneLogger,
+    result: AhdInferenceResult,
+    *,
+    display_label: str = "",
+    from_cache: bool = False,
+    cache_key_str: str = "",
+) -> None:
+    """Pelapor terpusat hasil AHD (Standard Scan & Deep Scan) dengan pemisahan NORMAL / VERBOSE / DEBUG.
+
+    Menghilangkan duplikasi log:
+      * NORMAL  : 1 ringkasan hasil + 1 baris BBox ringkas per kandidat yang lolos threshold.
+      * VERBOSE : Rincian model, input, variasi view, interpolasi, NMS, waktu, xyxy, & IoU.
+      * DEBUG   : Model path, fingerprint, cache key, array shape/dtype/min/max/means/alpha/contiguous,
+                  letterbox matrix, koordinat raw->rotated->inverse->clipped, & semua variasi TTA.
+    """
+    is_deep = str(result.scan_mode) != "standard"
+    mode_name = "Deep Scan" if is_deep else "Standard Scan"
+    dur_ms = max(0.0, float(result.inference_duration_s) * 1000.0)
+    dur_ms_txt = f"{format_id_decimal(dur_ms, 1)} ms"
+    orig_w, orig_h = result.dimensions
+    res_w, res_h = result.resized_dimensions or result.dimensions
+    tgt_w, tgt_h = result.target_dimensions or result.dimensions
+    thr_pct = format_confidence_pct(result.params.conf, decimals=1, strip_trailing_zeros=True)
+    cache_suffix = " (cache)" if from_cache else ""
+
+    # Hitung kandidat sebelum & sesudah NMS secara aktual dari view_records
+    pre_nms_total = sum(r.raw_candidate_count for r in result.view_records) if result.view_records else (
+        result.diagnostic_count + result.nms_suppressed_count
+    )
+    post_nms_total = result.diagnostic_count
+
+    # Susun rincian VERBOSE (terlampir pada event utama sehingga switch Detail langsung memperluas)
+    ch_count = result.source_shape[2] if len(result.source_shape) >= 3 else 1
+    ch_txt = {1: "Mono", 3: "RGB", 4: "RGBA"}.get(ch_count, f"{ch_count} ch")
+    dtype_txt = result.source_dtype or "float32"
+    bit_txt = "8-bit" if dtype_txt == "uint8" else ("16-bit" if dtype_txt == "uint16" else dtype_txt)
+
+    views_desc_parts: list[str] = []
+    for rec in result.view_records:
+        sc_txt = format_confidence_pct(rec.max_confidence, decimals=2) if rec.max_confidence is not None else "0%"
+        views_desc_parts.append(
+            f"{rec.color_variant} {_format_orient_label(rec.orientation_deg)} {rec.imgsz} ({sc_txt})"
+        )
+    views_line = " | ".join(views_desc_parts[:8])
+    if len(views_desc_parts) > 8:
+        views_line += f" | ... (+{len(views_desc_parts) - 8} variasi)"
+
+    verbose_lines: list[str] = [
+        f"Model: {result.model_id} | Perangkat: {result.inference_device.upper()} | Sumber: {'Cache' if from_cache else 'Inferensi Baru'}",
+        f"Input: {orig_w} × {orig_h} px | {ch_txt} | {bit_txt} | Interpolasi: {result.interpolation_method}",
+        f"Parameter: imgsz {result.params.imgsz} | Threshold {format_id_decimal(result.params.conf, 3, strip_trailing_zeros=True)} ({thr_pct}) | IoU {format_id_decimal(result.params.iou, 2)}",
+        f"Variasi {mode_name} ({result.views_executed} view): {views_line or '1 view standar'}",
+        f"NMS: {pre_nms_total} kandidat sebelum NMS → {post_nms_total} setelah NMS ({result.nms_suppressed_count} disupresi) | Lolos threshold: {result.object_count}",
+        (
+            f"Waktu: Preprocess {format_id_decimal(result.preprocess_ms, 1)} ms | "
+            f"Inference {format_id_decimal(result.inference_ms, 1)} ms | "
+            f"Postprocess {format_id_decimal(result.postprocess_ms, 1)} ms | Total {dur_ms_txt}"
+        ),
+    ]
+    if display_label:
+        verbose_lines.insert(0, f"Target aktif: {display_label}")
+    if result.object_count > 0:
+        verbose_lines.append(
+            f"Variasi pendukung kandidat utama: {result.boxes[0].support_count} view "
+            f"(terbaik: {result.boxes[0].best_color_variant}, {_format_orient_label(result.boxes[0].best_orientation_deg)}, imgsz {result.boxes[0].best_imgsz})"
+        )
+    elif result.diagnostic_count > 0 and result.max_diagnostic_confidence is not None:
+        verbose_lines.append(
+            f"Kandidat sebelum threshold: {result.diagnostic_count} | "
+            f"Skor tertinggi: {format_confidence_pct(result.max_diagnostic_confidence, decimals=2)} "
+            f"({result.best_color_variant}, {_format_orient_label(result.best_orientation_deg)}, imgsz {result.best_imgsz})"
+        )
+
+    # Susun rincian DEBUG lengkap (hanya tampil pada level DEBUG & file diagnostik/JSONL)
+    src_range = (
+        f"[{result.source_min:.4g}, {result.source_max:.4g}]"
+        if result.source_min is not None and result.source_max is not None
+        else "n/a"
+    )
+    ch_means_str = (
+        "[" + ", ".join(f"{m:.2f}" for m in result.channel_means) + "]"
+        if result.channel_means
+        else "n/a"
+    )
+    sx, sy = result.eff_scale_xy
+    debug_lines: list[str] = [
+        f"Model path: {result.model_path_str or 'n/a'} | Fingerprint: {result.model_fingerprint}",
+        f"Backend: Ultralytics PyTorch ({result.inference_device.upper()}) | Cache: {'HIT' if from_cache else 'MISS'} | Key: {cache_key_str or result.image_identity}",
+        f"Source array: shape={result.source_shape}, dtype={dtype_txt}, range={src_range}, alpha={result.has_alpha}, contiguous={result.array_is_contiguous}",
+        f"Channel order: {ch_txt} -> {result.channel_order} | Channel means (BGR): {ch_means_str}",
+        (
+            f"Letterbox: orig={orig_w}x{orig_h} -> resized={res_w}x{res_h} -> target={tgt_w}x{tgt_h} | "
+            f"scale=({sx:.4f}, {sy:.4f}) | ratio={result.scale_ratio:.4f} | padding={result.padding} | mode={result.preprocessing_mode}"
+        ),
+    ]
+    if result.view_records:
+        view_raw_summary = "; ".join(
+            f"{r.view_id}: max={(r.max_confidence or 0.0):.4f} ({r.raw_candidate_count} cands, {r.duration_ms:.1f}ms)"
+            for r in result.view_records[:16]
+        )
+        debug_lines.append(f"All TTA views ({len(result.view_records)}): {view_raw_summary}")
+    rejected_boxes = [b for b in result.diagnostic_boxes if b.confidence < float(result.params.conf)]
+    if rejected_boxes:
+        rej_str = "; ".join(
+            f"cls={b.class_id} conf={b.confidence:.4f} xyxy=[{b.x1:.1f},{b.y1:.1f},{b.x2:.1f},{b.y2:.1f}]"
+            for b in rejected_boxes[:8]
+        )
+        if len(rejected_boxes) > 8:
+            rej_str += f" (+{len(rejected_boxes) - 8} lainnya)"
+        debug_lines.append(f"Rejected below threshold ({len(rejected_boxes)}): {rej_str}")
+
+    meta_details: dict[str, Any] = {
+        "scan_mode": result.scan_mode,
+        "model": result.model_id,
+        "device": result.inference_device,
+        "cache_hit": from_cache,
+        "candidates": result.object_count,
+        "diagnostic_candidates": result.diagnostic_count,
+        "nms_suppressed_count": result.nms_suppressed_count,
+        "views_executed": result.views_executed,
+        "max_diagnostic_confidence": round(result.max_diagnostic_confidence, 6) if result.max_diagnostic_confidence is not None else None,
+        "conf": result.params.conf,
+        "iou": result.params.iou,
+        "imgsz": result.params.imgsz,
+        "duration_ms": round(dur_ms, 2),
+        "model_fingerprint": result.model_fingerprint,
+        "cache_key": cache_key_str or None,
+        "source_shape": list(result.source_shape),
+        "source_dtype": dtype_txt,
+        "channel_order": result.channel_order,
+        "padding": list(result.padding),
+        "scale_ratio": round(result.scale_ratio, 6),
+    }
+
+    # 1. Catat tepat SATU ringkasan utama pada NORMAL (dengan verbose_lines & debug_lines terlampir)
+    if result.object_count > 0:
+        top_conf = result.boxes[0].confidence
+        top_pct = format_confidence_pct(top_conf, decimals=2)
+        summary_msg = (
+            f"AHD {mode_name}: Kandidat hilal terdeteksi | Confidence Model {top_pct} | "
+            f"{result.object_count} kandidat | {dur_ms_txt}{cache_suffix}"
+        )
+        logger.success(
+            LogModule.AHD,
+            summary_msg,
+            details=meta_details,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
+        )
+
+        # 2. Catat 1 baris ringkas Bounding Box (koordinat citra sumber asli) untuk setiap kandidat yang lolos
+        for idx, box in enumerate(result.boxes, start=1):
+            bx = format_id_decimal(box.x, 1)
+            by = format_id_decimal(box.y, 1)
+            bw = format_id_decimal(box.width, 1)
+            bh = format_id_decimal(box.height, 1)
+            bpct = format_confidence_pct(box.confidence, decimals=2)
+            bbox_msg = (
+                f"BBox #{idx} | x={bx} px | y={by} px | W×H={bw}×{bh} px | Confidence Model {bpct}"
+            )
+            src_dim = box.source_dimensions or result.dimensions
+            iou_txt = format_id_decimal(box.fusion_iou, 2) if box.fusion_iou is not None else "1,00"
+            bbox_verbose = [
+                f"xyxy sumber: {_format_xyxy_id((box.x1, box.y1, box.x2, box.y2))} px | Dimensi sumber: {src_dim[0]} × {src_dim[1]} px",
+                (
+                    f"Transformasi asal: {box.best_color_variant}, rotasi {_format_orient_label(box.best_orientation_deg)}, "
+                    f"imgsz {box.best_imgsz} | IoU penggabungan: {iou_txt} | Variasi pendukung: {box.support_count}"
+                ),
+            ]
+            raw_str = _format_xyxy_id(box.raw_model_xyxy) if box.raw_model_xyxy is not None else "n/a"
+            rot_str = _format_xyxy_id(box.rotated_xyxy) if box.rotated_xyxy is not None else "n/a"
+            bbox_debug = [
+                (
+                    f"Raw model xyxy={raw_str} | Padding={result.padding} | Scale=({sx:.4f}, {sy:.4f}) | "
+                    f"Rotated xyxy={rot_str} | Inverse({_format_orient_label(box.best_orientation_deg)})->"
+                    f"Source xyxy={_format_xyxy_id((box.x1, box.y1, box.x2, box.y2))} | Clipped={box.was_clipped}"
+                ),
+                (
+                    f"ClassID={box.class_id} ({box.label}) | RawConf={box.confidence:.6f} | "
+                    f"Supporting views={list(box.supporting_views)}"
+                ),
+            ]
+            logger.info(
+                LogModule.AHD,
+                bbox_msg,
+                details={
+                    "bbox_index": idx,
+                    "x_px": round(box.x, 2),
+                    "y_px": round(box.y, 2),
+                    "width_px": round(box.width, 2),
+                    "height_px": round(box.height, 2),
+                    "x1": round(box.x1, 2),
+                    "y1": round(box.y1, 2),
+                    "x2": round(box.x2, 2),
+                    "y2": round(box.y2, 2),
+                    "confidence": round(box.confidence, 6),
+                    "class_id": box.class_id,
+                    "support_count": box.support_count,
+                    "best_orientation_deg": box.best_orientation_deg,
+                    "best_imgsz": box.best_imgsz,
+                    "best_color_variant": box.best_color_variant,
+                    "was_clipped": box.was_clipped,
+                },
+                verbose_lines=bbox_verbose,
+                debug_lines=bbox_debug,
+            )
+
+    elif result.diagnostic_count > 0 and result.max_diagnostic_confidence is not None:
+        max_pct = format_confidence_pct(result.max_diagnostic_confidence, decimals=2)
+        rej_msg = (
+            f"AHD {mode_name}: Tidak terdeteksi pada threshold {thr_pct} | "
+            f"Skor diagnostik tertinggi {max_pct}{cache_suffix} (bukan bukti astronomis hilal tidak ada)"
+        )
+        logger.warning(
+            LogModule.AHD,
+            rej_msg,
+            details=meta_details,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
+        )
+    else:
+        none_msg = (
+            f"AHD {mode_name}: Tidak ada kandidat di atas batas diagnostik{cache_suffix} "
+            "(bukan bukti astronomis hilal tidak ada)"
+        )
+        logger.info(
+            LogModule.AHD,
+            none_msg,
+            details=meta_details,
+            verbose_lines=verbose_lines,
+            debug_lines=debug_lines,
+        )
+
+    # Catat peringatan internal dari adapter/CUDA fallback jika ada
+    for warn_msg in result.warnings:
+        logger.warning(LogModule.AHD, warn_msg)

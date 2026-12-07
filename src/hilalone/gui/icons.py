@@ -68,11 +68,11 @@ _SVG_TEMPLATES: dict[str, str] = {
   <circle cx="12" cy="13" r="4"/>
 </svg>""",
 
-    # 8. Information (info)
-    "info": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <circle cx="12" cy="12" r="10"/>
-  <line x1="12" y1="16" x2="12" y2="12"/>
-  <line x1="12" y1="8" x2="12.01" y2="8"/>
+    # 8. Information (info — Lucide crisp 1.75)
+    "info": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="9.5"/>
+  <path d="M12 16v-4"/>
+  <path d="M12 8h.01"/>
 </svg>""",
 
     # 9. Rotate Counter-Clockwise (rotate-ccw)
@@ -101,8 +101,8 @@ _SVG_TEMPLATES: dict[str, str] = {
   <path d="M6 8l6-5 6 5H6z"/>
 </svg>""",
 
-    # 13. Moon / Night Vision (moon)
-    "moon": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    # 13. Moon / Night Vision (moon — Lucide crisp 1.75)
+    "moon": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
   <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
 </svg>""",
 
@@ -119,23 +119,26 @@ _SVG_TEMPLATES: dict[str, str] = {
   <path d="m19.07 4.93-1.41 1.41"/>
 </svg>""",
 
-    # 15. Bar Chart / Histogram (bar-chart-2)
-    "bar-chart-2": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <line x1="18" y1="20" x2="18" y2="10"/>
-  <line x1="12" y1="20" x2="12" y2="4"/>
-  <line x1="6" y1="20" x2="6" y2="14"/>
+    # 15. Bar Chart / Histogram (bar-chart-2 — Lucide chart-column crisp 1.75)
+    "bar-chart-2": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 3v16a2 2 0 0 0 2 2h16"/>
+  <path d="M18 17V9"/>
+  <path d="M13 17V5"/>
+  <path d="M8 17v-3"/>
 </svg>""",
 
-    # 16. Trending Up / Kurva (trending-up)
-    "trending-up": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
-  <polyline points="16 7 22 7 22 13"/>
+    # 16. Curves / Spline Transformation (trending-up — Lucide spline crisp 1.75)
+    "trending-up": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="19" cy="5" r="2"/>
+  <circle cx="5" cy="19" r="2"/>
+  <path d="M5 17A12 12 0 0 1 17 5"/>
 </svg>""",
 
-    # 17. Terminal / Console Log (terminal)
-    "terminal": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <polyline points="4 17 10 11 4 5"/>
-  <line x1="12" y1="19" x2="20" y2="19"/>
+    # 17. Terminal / Console Log (terminal — Lucide square-terminal crisp 1.75)
+    "terminal": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="m7 11 2-2-2-2"/>
+  <path d="M11 13h4"/>
+  <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
 </svg>""",
 
     # 18. Chevron Left (chevron-left)
@@ -274,17 +277,17 @@ _SVG_TEMPLATES: dict[str, str] = {
   <polyline points="2 12 12 17 22 12"/>
 </svg>""",
 
-    # 40. Sliders / Advanced Settings (sliders)
-    "sliders": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <line x1="4" y1="21" x2="4" y2="14"/>
-  <line x1="4" y1="10" x2="4" y2="3"/>
-  <line x1="12" y1="21" x2="12" y2="12"/>
-  <line x1="12" y1="8" x2="12" y2="3"/>
-  <line x1="20" y1="21" x2="20" y2="16"/>
-  <line x1="20" y1="12" x2="20" y2="3"/>
-  <line x1="1" y1="14" x2="7" y2="14"/>
-  <line x1="9" y1="8" x2="15" y2="8"/>
-  <line x1="17" y1="16" x2="23" y2="16"/>
+    # 40. Sliders / Advanced Settings (sliders — Lucide sliders-horizontal crisp 1.75)
+    "sliders": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="21" x2="14" y1="5" y2="5"/>
+  <line x1="10" x2="3" y1="5" y2="5"/>
+  <line x1="21" x2="12" y1="12" y2="12"/>
+  <line x1="8" x2="3" y1="12" y2="12"/>
+  <line x1="21" x2="16" y1="19" y2="19"/>
+  <line x1="12" x2="3" y1="19" y2="19"/>
+  <circle cx="12" cy="5" r="2"/>
+  <circle cx="10" cy="12" r="2"/>
+  <circle cx="14" cy="19" r="2"/>
 </svg>""",
 
     # 41. Refresh / Reset (refresh-cw)
@@ -300,20 +303,86 @@ _SVG_TEMPLATES: dict[str, str] = {
   <circle cx="12" cy="12" r="9"/>
   <path d="M12 3a9 9 0 0 0 0 18Z" fill="{color}" stroke="none"/>
 </svg>""",
+
+    # 43. Automatic Hilal Detection / Crosshair Target (crosshair — Lucide crisp 1.75)
+    "crosshair": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="12" cy="12" r="8"/>
+  <line x1="22" x2="18" y1="12" y2="12"/>
+  <line x1="6" x2="2" y1="12" y2="12"/>
+  <line x1="12" x2="12" y1="6" y2="2"/>
+  <line x1="12" x2="12" y1="22" y2="18"/>
+  <circle cx="12" cy="12" r="1.5" fill="{color}" stroke="none"/>
+</svg>""",
+
+    # 44. Quantitative Hilal Analysis / Precision Protractor Arc (quantitative — bersih tanpa garis putus-putus)
+    "quantitative": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M3 18a9 9 0 0 1 18 0"/>
+  <line x1="2.5" y1="18" x2="21.5" y2="18"/>
+  <line x1="12" y1="9" x2="12" y2="18"/>
+  <line x1="12" y1="18" x2="18.2" y2="11.8"/>
+  <circle cx="12" cy="18" r="1.5" fill="{color}" stroke="none"/>
+</svg>""",
+
+    # 45. Toggle Right Information Panel (panel-right)
+    "panel-right": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="3" y="4" width="18" height="16" rx="2"/>
+  <line x1="15" y1="4" x2="15" y2="20"/>
+</svg>""",
+
+    # 46. Auto-scroll to Bottom (arrow-down-to-line)
+    "arrow-down-to-line": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M12 17V3"/>
+  <path d="m6 11 6 6 6-6"/>
+  <path d="M19 21H5"/>
+</svg>""",
+
+    # 47. Pause Scroll (pause)
+    "pause": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="6" y="4" width="4" height="16" rx="1"/>
+  <rect x="14" y="4" width="4" height="16" rx="1"/>
+</svg>""",
+
+    # 48. Line Wrap (wrap-text)
+    "wrap-text": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <line x1="3" y1="6" x2="21" y2="6"/>
+  <path d="M3 12h15a3 3 0 1 1 0 6h-4"/>
+  <polyline points="16 16 14 18 16 20"/>
+  <line x1="3" y1="18" x2="10" y2="18"/>
+</svg>""",
+
+    # 49. Export Complete File (file-down)
+    "file-down": """<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/>
+  <path d="M14 2v4a2 2 0 0 0 2 2h4"/>
+  <path d="M12 18v-6"/>
+  <path d="m9 15 3 3 3-3"/>
+</svg>""",
 }
+
+_PIXMAP_CACHE: dict[tuple[str, int], QPixmap] = {}
+_ICON_CACHE: dict[tuple[str, str, str, str, str, int], QIcon] = {}
 
 
 def _render_svg_pixmap(svg_text: str, size: int = 24) -> QPixmap:
-    """Merender teks XML SVG ke QPixmap transparan berukuran tertentu."""
-    pixmap = QPixmap(size, size)
+    """Merender teks XML SVG ke QPixmap HiDPI (2x supersampling) yang tajam & di-cache."""
+    cache_key = (svg_text, size)
+    cached = _PIXMAP_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    dpr = 2
+    px_size = max(16, int(size) * dpr)
+    pixmap = QPixmap(px_size, px_size)
     pixmap.fill(Qt.GlobalColor.transparent)
     byte_array = QByteArray(svg_text.encode("utf-8"))
     renderer = QSvgRenderer(byte_array)
     painter = QPainter(pixmap)
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
     painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
-    renderer.render(painter, QRectF(0.0, 0.0, float(size), float(size)))
+    renderer.render(painter, QRectF(0.0, 0.0, float(px_size), float(px_size)))
     painter.end()
+    pixmap.setDevicePixelRatio(float(dpr))
+    _PIXMAP_CACHE[cache_key] = pixmap
     return pixmap
 
 
@@ -326,7 +395,12 @@ def create_vector_icon(
     disabled_color: str = "#64748b",
     size: int = 24,
 ) -> QIcon:
-    """Membuat objek QIcon multi-state dari nama vektor yang terdaftar."""
+    """Membuat objek QIcon multi-state HiDPI (di-cache agar perpindahan tema instan)."""
+    cache_key = (name, normal_color, hover_color, active_color, disabled_color, size)
+    cached = _ICON_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
     template = _SVG_TEMPLATES.get(name)
     if template is None:
         raise ValueError(f"Ikon vektor '{name}' tidak terdaftar dalam HILALONE.")
@@ -350,6 +424,7 @@ def create_vector_icon(
     icon.addPixmap(_render_svg_pixmap(disabled_svg, size), QIcon.Mode.Disabled, QIcon.State.Off)
     icon.addPixmap(_render_svg_pixmap(disabled_svg, size), QIcon.Mode.Disabled, QIcon.State.On)
 
+    _ICON_CACHE[cache_key] = icon
     return icon
 
 

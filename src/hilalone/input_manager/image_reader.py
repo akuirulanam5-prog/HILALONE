@@ -23,10 +23,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import numpy as np
 from PySide6.QtGui import QImage, QImageIOHandler, QImageReader
 
 if TYPE_CHECKING:
+    import numpy as np
     from hilalone.input_manager.adapters.fits_reader import FitsHeaderInfo, FitsHduSummary
     from hilalone.input_manager.adapters.raw_reader import RawMetadataInfo
     from hilalone.input_manager.adapters.ser_reader import SerMetadataInfo
@@ -246,6 +246,8 @@ def _qimage_to_scientific_array(
     Dipakai untuk format berbasis Qt (PNG/JPEG/BMP) agar menghasilkan
     ``scientific_data`` yang seragam dengan TIFF dan FITS.
     """
+    import numpy as np
+
     w, h = image.width(), image.height()
     use_16 = bit_depth == 16
 
@@ -303,6 +305,8 @@ def inspect_image_header(path: str | Path) -> ImageInfo:
         MultiHduFitsError: bila berkas FITS memiliki >1 HDU gambar.
         ImageReadError: bila berkas tidak ada, format tidak didukung, atau header rusak.
     """
+    import numpy as np
+
     path = Path(path)
     _validate_path(path)
     ext = path.suffix.lower().lstrip(".")
