@@ -12,6 +12,23 @@ export function useObservatoryMotion(): void {
     };
     document.addEventListener("visibilitychange", handleVisibility);
 
+    // 1b. Sticky navbar elevation state saat halaman digulir
+    let scrollRaf = 0;
+    const syncNavbarScroll = () => {
+      scrollRaf = 0;
+      const nav = document.querySelector<HTMLElement>(".navbar");
+      if (nav) {
+        nav.classList.toggle("is-scrolled", window.scrollY > 24);
+      }
+    };
+    const handleScroll = () => {
+      if (!scrollRaf) {
+        scrollRaf = window.requestAnimationFrame(syncNavbarScroll);
+      }
+    };
+    syncNavbarScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+
     // 2. Scroll reveal satu kali per section
     const targets = Array.from(document.querySelectorAll<HTMLElement>(".reveal-section"));
     const prefersReduced =
@@ -22,6 +39,8 @@ export function useObservatoryMotion(): void {
     if (prefersReduced || typeof IntersectionObserver === "undefined") {
       targets.forEach((el) => el.classList.add("is-visible"));
       return () => {
+        if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+        window.removeEventListener("scroll", handleScroll);
         document.removeEventListener("visibilitychange", handleVisibility);
       };
     }
@@ -51,6 +70,8 @@ export function useObservatoryMotion(): void {
     }, 800);
 
     return () => {
+      if (scrollRaf) window.cancelAnimationFrame(scrollRaf);
+      window.removeEventListener("scroll", handleScroll);
       window.clearTimeout(safetyTimer);
       observer.disconnect();
       document.removeEventListener("visibilitychange", handleVisibility);

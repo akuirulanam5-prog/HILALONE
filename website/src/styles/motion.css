@@ -5,12 +5,27 @@
  * ============================================================================ */
 
 :root {
-  --duration-press: 120ms;
-  --duration-fast: 180ms;
-  --duration-normal: 280ms;
+  /* Motion Design System V2 — Unified Duration & Easing Tokens */
+  --motion-instant: 120ms;
+  --motion-hover: 180ms;
+  --motion-tab: 220ms;
+  --motion-content: 320ms;
+  --motion-carousel: 620ms;
+
+  /* Backward-compatible aliases */
+  --duration-press: var(--motion-instant);
+  --duration-fast: var(--motion-hover);
+  --duration-normal: var(--motion-content);
   --duration-slow: 420ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* Apple-inspired precision easing (zero default bounce/elastic) */
+  --ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-showcase: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-surface: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-reversible: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --ease-out: var(--ease-showcase);
+  --ease-in-out: var(--ease-reversible);
   --reveal-offset: 18px;
   --hover-lift: -3px;
 }
@@ -345,7 +360,488 @@ body.is-tab-hidden .obs-star-dot {
 }
 
 /* ----------------------------------------------------------------------------
- * 6. Responsive Restraint (Mobile <= 768px)
+ * 6. Motion V2 — Sticky Navbar, Hero Parallax, Automatic Carousel,
+ *    Cinematic Deck Depth, Scientific Viz & Release Drawer
+ * -------------------------------------------------------------------------- */
+.navbar {
+  transition:
+    background-color var(--motion-tab) var(--ease-reversible),
+    box-shadow var(--motion-tab) var(--ease-reversible),
+    border-color var(--motion-tab) var(--ease-reversible);
+}
+
+.navbar.is-scrolled {
+  background: rgba(255, 255, 255, 0.99);
+  border-block-end-color: var(--border-strong);
+  box-shadow: 0 6px 24px rgba(11, 22, 45, 0.08);
+}
+
+.hero__observatory-parallax {
+  transition: transform 260ms var(--ease-enter);
+  will-change: transform;
+}
+
+/* Feature A: EXPLORE HILALONE — Automatic Product Screenshot Carousel */
+.explore-panel {
+  overflow: hidden;
+}
+
+.explore-carousel {
+  margin-block-start: var(--space-5);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--navy-border-strong);
+  background: var(--navy-canvas);
+  color: var(--navy-text);
+  overflow: hidden;
+  box-shadow: var(--shadow-elevated);
+}
+
+.explore-carousel:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 3px;
+}
+
+.explore-carousel__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.72rem 1rem;
+  border-block-end: 1px solid var(--navy-border);
+  background: rgba(2, 6, 23, 0.75);
+}
+
+.explore-carousel__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.explore-carousel__index {
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--navy-border);
+  background: rgba(56, 189, 248, 0.12);
+  color: var(--accent-cyan);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.explore-carousel__tag {
+  color: var(--navy-text-secondary);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explore-carousel__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.carousel-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--navy-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--navy-text-secondary);
+  cursor: pointer;
+  transition:
+    transform var(--motion-instant) var(--ease-enter),
+    background-color var(--motion-hover) var(--ease-reversible),
+    border-color var(--motion-hover) var(--ease-reversible),
+    color var(--motion-hover) var(--ease-reversible);
+}
+
+.carousel-icon-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.14);
+  border-color: var(--accent-cyan);
+  color: var(--navy-text);
+  transform: translateY(-1px);
+}
+
+.carousel-icon-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.carousel-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.carousel-icon-btn:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.explore-carousel__viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  background: #030712;
+}
+
+.explore-carousel__viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.explore-carousel__viewport.is-dragging .explore-carousel__track {
+  transition: none;
+}
+
+.explore-carousel__track {
+  display: flex;
+  transition: transform var(--motion-carousel) var(--ease-showcase);
+  will-change: transform;
+}
+
+.explore-carousel__slide {
+  flex: 0 0 100%;
+  min-inline-size: 100%;
+  opacity: 0.65;
+  transform: scale(0.985);
+  transition:
+    opacity var(--motion-carousel) var(--ease-showcase),
+    transform var(--motion-carousel) var(--ease-showcase);
+}
+
+.explore-carousel__slide.is-active {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.explore-carousel__frame-btn {
+  position: relative;
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1024 / 575;
+  padding: 0;
+  border: 0;
+  background: #030712;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.explore-carousel__frame-btn img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+
+.explore-carousel__zoom-pill {
+  position: absolute;
+  inset-inline-end: 0.9rem;
+  inset-block-end: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 179, 219, 0.32);
+  background: rgba(7, 18, 38, 0.84);
+  color: var(--navy-text);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity var(--motion-hover) var(--ease-enter),
+    transform var(--motion-hover) var(--ease-enter);
+}
+
+.explore-carousel__frame-btn:hover .explore-carousel__zoom-pill,
+.explore-carousel__frame-btn:focus-visible .explore-carousel__zoom-pill {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.explore-carousel__progress-track {
+  position: relative;
+  inline-size: 100%;
+  block-size: 2.5px;
+  background: rgba(148, 179, 219, 0.16);
+  overflow: hidden;
+}
+
+.explore-carousel__progress-fill {
+  inline-size: 100%;
+  block-size: 100%;
+  background: linear-gradient(90deg, #0ea5e9 0%, #38bdf8 70%, #7dd3fc 100%);
+  transform-origin: left center;
+  transform: scaleX(0);
+  animation-name: carouselProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.explore-carousel__progress-fill.is-running {
+  animation-play-state: running;
+}
+
+.explore-carousel__progress-fill.is-paused {
+  animation-play-state: paused;
+}
+
+.explore-carousel__progress-static {
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--accent-cyan);
+  transform-origin: left center;
+  transition: transform var(--motion-tab) var(--ease-showcase);
+}
+
+@keyframes carouselProgress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.explore-carousel__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  min-block-size: 92px;
+  padding: 1rem 1.2rem;
+  background: rgba(7, 18, 38, 0.92);
+}
+
+.explore-carousel__copy {
+  min-inline-size: 0;
+  animation: tabPanelReveal var(--motion-content) var(--ease-enter);
+}
+
+.explore-carousel__title {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--navy-text);
+  line-height: 1.3;
+}
+
+.explore-carousel__desc {
+  margin: 0.32rem 0 0;
+  font-size: 0.88rem;
+  color: var(--navy-text-secondary);
+  line-height: 1.52;
+}
+
+.explore-carousel__dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.explore-carousel__dot {
+  inline-size: 10px;
+  block-size: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(148, 179, 219, 0.32);
+  cursor: pointer;
+  transition:
+    transform var(--motion-tab) var(--ease-showcase),
+    background-color var(--motion-tab) var(--ease-reversible);
+}
+
+.explore-carousel__dot:hover {
+  background: rgba(125, 211, 252, 0.72);
+}
+
+.explore-carousel__dot.is-active {
+  background: var(--accent-cyan);
+  transform: scale(1.28);
+}
+
+.explore-carousel__dot:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+/* Feature B: Cinematic Layered Product Showcase Depth (.gallery-deck) */
+.gallery-deck__front,
+.gallery-deck__back {
+  transition:
+    transform var(--motion-content) var(--ease-surface),
+    box-shadow var(--motion-content) var(--ease-surface),
+    border-color var(--motion-hover) var(--ease-reversible);
+}
+
+.gallery-deck:hover .gallery-deck__front {
+  transform: translate3d(-3px, -4px, 0);
+  border-color: var(--accent-primary);
+}
+
+.gallery-deck:hover .gallery-deck__back {
+  transform: translate3d(5px, 5px, 0);
+}
+
+/* Feature E: Animated Scientific Visualization (.sci-viz) */
+.sci-viz {
+  margin-block: 0 16px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--navy-border);
+  background: var(--navy-canvas);
+  color: var(--navy-text);
+}
+
+.sci-viz__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-block-end: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+}
+
+.sci-viz__label {
+  color: var(--accent-cyan);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.sci-viz__unit {
+  color: var(--navy-text-muted);
+}
+
+.sci-viz__svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.sci-viz__dual {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sci-viz__draw {
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: sciDraw 0.9s var(--ease-enter) 0.1s forwards;
+}
+
+.sci-viz__draw--bg {
+  stroke: #93c5fd;
+}
+
+.sci-viz__draw--sig {
+  stroke: #38bdf8;
+}
+
+.sci-viz__draw--gold {
+  stroke: #f3cd7a;
+}
+
+.sci-viz__mask {
+  opacity: 0;
+  animation: obsFadeIn 0.55s var(--ease-enter) 0.15s forwards;
+}
+
+.sci-viz__pt {
+  cursor: pointer;
+}
+
+.sci-viz__pt circle {
+  transition: r var(--motion-hover) var(--ease-enter), fill var(--motion-hover) var(--ease-reversible);
+}
+
+@keyframes sciDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Feature G: Download Click Feedback & Smooth Release Drawer */
+.download-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: var(--space-3) 0 0;
+  padding: 0.55rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.1);
+  color: var(--navy-text);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  animation: tabPanelReveal var(--motion-tab) var(--ease-enter);
+}
+
+.release-notes-box {
+  margin-block-start: 0.75rem;
+  display: block;
+}
+
+.release-notes-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.release-notes-chevron {
+  flex-shrink: 0;
+  transition: transform var(--motion-tab) var(--ease-surface);
+}
+
+.release-notes-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.release-notes-drawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--motion-content) var(--ease-surface);
+}
+
+.release-notes-drawer.is-open {
+  grid-template-rows: 1fr;
+}
+
+.release-notes-drawer__inner {
+  overflow: hidden;
+}
+
+.release-notes-list {
+  margin: 0.45rem 0 0;
+  padding-inline-start: 1.15rem;
+  display: grid;
+  gap: 0.25rem;
+}
+
+/* ----------------------------------------------------------------------------
+ * 7. Responsive Restraint (Mobile <= 768px)
  * -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
   .hero-observatory-svg {
@@ -355,10 +851,20 @@ body.is-tab-hidden .obs-star-dot {
   .obs-orbit-rotator--reverse {
     animation: none;
   }
+  .explore-carousel__footer {
+    grid-template-columns: minmax(0, 1fr);
+    min-block-size: auto;
+  }
+  .explore-carousel__dots {
+    justify-content: center;
+  }
+  .sci-viz__dual {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* ----------------------------------------------------------------------------
- * 7. Accessibility — Mandatory prefers-reduced-motion support
+ * 8. Accessibility — Mandatory prefers-reduced-motion support
  * -------------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -373,6 +879,14 @@ body.is-tab-hidden .obs-star-dot {
   .obs-orbit-rotator--reverse,
   .obs-star-dot,
   .hero-visual__screen img,
+  .explore-carousel__track,
+  .explore-carousel__slide,
+  .explore-carousel__copy,
+  .explore-carousel__progress-fill,
+  .sci-viz__draw,
+  .sci-viz__mask,
+  .download-feedback,
+  .release-notes-drawer,
   .quant-showcase--animated,
   .lightbox-backdrop {
     animation: none !important;
@@ -385,6 +899,8 @@ body.is-tab-hidden .obs-star-dot {
   .btn:active,
   .gallery-card:hover,
   .gallery-card:hover img,
+  .gallery-deck:hover .gallery-deck__front,
+  .gallery-deck:hover .gallery-deck__back,
   .feature-card:hover,
   .hero-visual:hover {
     transform: none !important;

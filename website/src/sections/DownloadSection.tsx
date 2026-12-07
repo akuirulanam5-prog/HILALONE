@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { BookOpen, Check, Clock, Copy, Download, ExternalLink, ShieldAlert } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Clock, Copy, Download, ExternalLink, ShieldAlert } from "lucide-react";
 import { SectionHeader } from "../components/SectionHeader";
 import { siteConfig } from "../data/siteConfig";
 
 export function DownloadSection() {
   const ready = siteConfig.downloadAvailable && siteConfig.downloadUrl !== null;
   const [copied, setCopied] = useState(false);
+  const [downloadTriggered, setDownloadTriggered] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(true);
 
   const handleCopySha = async () => {
     if (!siteConfig.sha256 || typeof navigator === "undefined" || !navigator.clipboard) {
@@ -18,6 +20,11 @@ export function DownloadSection() {
     } catch {
       setCopied(false);
     }
+  };
+
+  const handleDownloadClick = () => {
+    setDownloadTriggered(true);
+    window.setTimeout(() => setDownloadTriggered(false), 4500);
   };
 
   return (
@@ -33,39 +40,52 @@ export function DownloadSection() {
             />
 
             {ready && siteConfig.downloadUrl ? (
-              <div className="download-actions">
-                <a
-                  href={siteConfig.downloadUrl}
-                  className="btn btn--primary"
-                  download={siteConfig.installerFilename}
-                  rel="noopener noreferrer"
-                >
-                  <Download size={18} aria-hidden="true" />
-                  <span>Unduh {siteConfig.installerFilename}</span>
-                </a>
-
-                {siteConfig.manualUrl ? (
+              <div>
+                <div className="download-actions">
                   <a
-                    href={siteConfig.manualUrl}
-                    className="btn btn--navy-outline"
-                    download={siteConfig.manualFilename}
+                    href={siteConfig.downloadUrl}
+                    className="btn btn--primary"
+                    download={siteConfig.installerFilename}
                     rel="noopener noreferrer"
+                    onClick={handleDownloadClick}
                   >
-                    <BookOpen size={17} aria-hidden="true" />
-                    <span>Unduh Panduan Pengguna (PDF)</span>
+                    <Download size={18} aria-hidden="true" />
+                    <span>Unduh {siteConfig.installerFilename}</span>
                   </a>
-                ) : null}
 
-                {siteConfig.repoIsPublic ? (
-                  <a
-                    href={siteConfig.releasePageUrl ?? siteConfig.githubUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="btn btn--navy-outline"
-                  >
-                    <span>Lihat GitHub Releases</span>
-                    <ExternalLink size={16} aria-hidden="true" />
-                  </a>
+                  {siteConfig.manualUrl ? (
+                    <a
+                      href={siteConfig.manualUrl}
+                      className="btn btn--navy-outline"
+                      download={siteConfig.manualFilename}
+                      rel="noopener noreferrer"
+                    >
+                      <BookOpen size={17} aria-hidden="true" />
+                      <span>Unduh Panduan Pengguna (PDF)</span>
+                    </a>
+                  ) : null}
+
+                  {siteConfig.repoIsPublic ? (
+                    <a
+                      href={siteConfig.releasePageUrl ?? siteConfig.githubUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn--navy-outline"
+                    >
+                      <span>Lihat GitHub Releases</span>
+                      <ExternalLink size={16} aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
+
+                {downloadTriggered ? (
+                  <p className="download-feedback" role="status" aria-live="polite">
+                    <Check size={15} aria-hidden="true" />
+                    <span>
+                      Unduhan resmi <code>{siteConfig.installerFilename}</code> dimulai melalui
+                      browser. Verifikasi integritas berkas dengan SHA-256 di samping.
+                    </span>
+                  </p>
                 ) : null}
               </div>
             ) : (
@@ -184,15 +204,29 @@ export function DownloadSection() {
             </div>
 
             {siteConfig.releaseHighlights && siteConfig.releaseHighlights.length > 0 ? (
-              <div className="download-footnote" style={{ marginTop: "0.75rem", display: "block" }}>
-                <strong style={{ display: "block", marginBottom: "0.35rem" }}>
-                  Apa yang Baru di HILALONE v{siteConfig.version}:
-                </strong>
-                <ul style={{ margin: 0, paddingLeft: "1.15rem", display: "grid", gap: "0.25rem" }}>
-                  {siteConfig.releaseHighlights.map((item, idx) => (
-                    <li key={idx}>{item}</li>
-                  ))}
-                </ul>
+              <div className="download-footnote release-notes-box">
+                <button
+                  type="button"
+                  className="release-notes-toggle"
+                  aria-expanded={releaseOpen}
+                  onClick={() => setReleaseOpen((prev) => !prev)}
+                >
+                  <strong>Apa yang Baru di HILALONE v{siteConfig.version}</strong>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={`release-notes-chevron${releaseOpen ? " is-open" : ""}`}
+                  />
+                </button>
+                <div className={`release-notes-drawer${releaseOpen ? " is-open" : ""}`}>
+                  <div className="release-notes-drawer__inner">
+                    <ul className="release-notes-list">
+                      {siteConfig.releaseHighlights.map((item, idx) => (
+                        <li key={idx}>{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
               </div>
             ) : null}
           </div>

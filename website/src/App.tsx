@@ -3,6 +3,7 @@ import { ScrollProgressBar } from "./components/ScrollProgressBar";
 import { useObservatoryMotion } from "./hooks/useScrollReveal";
 import { AboutSection } from "./sections/AboutSection";
 import { DownloadSection } from "./sections/DownloadSection";
+import { ExploreHilaloneSection } from "./sections/ExploreHilaloneSection";
 import { FaqSection } from "./sections/FaqSection";
 import { FeaturesSection } from "./sections/FeaturesSection";
 import { Footer } from "./sections/Footer";
@@ -26,6 +27,7 @@ export function App() {
       <Navbar />
       <main id="konten-utama">
         <HeroSection />
+        <div className="reveal-section"><ExploreHilaloneSection /></div>
         <div className="reveal-section"><FeaturesSection /></div>
         <div className="reveal-section"><QuantitativeSection /></div>
         <div className="reveal-section"><WorkflowSection /></div>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Activity, Compass, Ruler } from "lucide-react";
+import { ScientificVizMini } from "../components/ScientificVizMini";
 import { SectionHeader } from "../components/SectionHeader";
 
 interface QuantPhaseSpec {
@@ -121,6 +122,7 @@ export function QuantitativeSection() {
                 <li key={m}>{m}</li>
               ))}
             </ul>
+            <ScientificVizMini phase={active.id} />
             <p className="quant-showcase__exports">
               <strong>Format Ekspor:</strong> {active.exports}
             </p>

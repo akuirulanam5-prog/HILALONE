@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { Compass, Download, FileCheck2, Layers, ShieldCheck, Telescope } from "lucide-react";
 import { HeroVisualShowcase } from "../components/HeroVisualShowcase";
 import { HERO_HIGHLIGHTS, HERO_PILLARS } from "../data/hilaloneData";
 import { siteConfig } from "../data/siteConfig";
+import { usePointerParallax } from "../hooks/usePointerParallax";
 
 const PILLAR_ICONS = {
   readonly: ShieldCheck,
@@ -10,10 +12,14 @@ const PILLAR_ICONS = {
 } as const;
 
 export function HeroSection() {
+  const heroFrameRef = useRef<HTMLDivElement | null>(null);
+  const observatoryLayerRef = useRef<HTMLDivElement | null>(null);
+  usePointerParallax(heroFrameRef, observatoryLayerRef, 6);
+
   return (
     <section id="beranda" className="hero">
       <div className="container">
-        <div className="hero-frame">
+        <div ref={heroFrameRef} className="hero-frame">
           <div className="hero__grid">
             <div className="hero__copy">
               <div className="hero__meta hero-enter hero-enter--d1">
@@ -49,8 +55,9 @@ export function HeroSection() {
               </div>
             </div>
 
-            {/* Dedicated Observatory Stage: THE CRESCENT IN MOTION (unobstructed) */}
+            {/* Dedicated Observatory Stage: THE CRESCENT IN MOTION (unobstructed + subtle desktop parallax) */}
             <div className="hero__observatory-stage hero-enter hero-enter--d4" aria-hidden="true">
+              <div ref={observatoryLayerRef} className="hero__observatory-parallax">
               <svg className="hero-observatory-svg" viewBox="0 0 460 380" fill="none">
                 <defs>
                   <radialGradient id="obsCrescentAura" cx="50%" cy="50%" r="50%">
@@ -104,6 +111,7 @@ export function HeroSection() {
                 <circle className="obs-star-dot obs-star-dot--c" cx="144" cy="46" r="1.2" />
                 <circle className="obs-star-dot" cx="332" cy="346" r="1.2" />
               </svg>
+              </div>
 
               <div className="hero__observatory-telemetry">
                 <span>LINEAR FLOAT32 · DETERMINISTIC</span>
