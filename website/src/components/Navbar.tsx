@@ -9,7 +9,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { href: "#fitur", id: "fitur", label: "Fitur" },
+  { href: "#jelajahi", id: "jelajahi", label: "Jelajahi" },
   { href: "#kuantitatif", id: "kuantitatif", label: "Kuantitatif" },
   { href: "#alur-kerja", id: "alur-kerja", label: "Alur Kerja" },
   { href: "#antarmuka", id: "antarmuka", label: "Antarmuka" },
@@ -26,7 +26,7 @@ export function Navbar() {
   const [isWide, setIsWide] = useState(false);
   const [isMeasuring, setIsMeasuring] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [activeId, setActiveId] = useState<string>("fitur");
+  const [activeId, setActiveId] = useState<string>("jelajahi");
 
   // Pantau seksi aktif untuk penanda lokasi saat scroll
   useEffect(() => {

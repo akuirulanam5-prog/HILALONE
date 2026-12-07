@@ -35,16 +35,16 @@ export function Footer() {
             <h2 className="footer__heading">Navigasi</h2>
             <ul className="footer__links">
               <li>
-                <a href="#fitur">Fitur Utama</a>
+                <a href="#jelajahi">Jelajahi HILALONE</a>
+              </li>
+              <li>
+                <a href="#kuantitatif">Analisis Kuantitatif</a>
               </li>
               <li>
                 <a href="#alur-kerja">Alur Kerja Pipeline</a>
               </li>
               <li>
                 <a href="#antarmuka">Pratinjau Antarmuka</a>
-              </li>
-              <li>
-                <a href="#integritas">Integritas Ilmiah</a>
               </li>
               <li>
                 <a href="#spesifikasi">Spesifikasi Teknis</a>

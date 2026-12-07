@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BookOpen, Check, ChevronDown, Clock, Copy, Download, ExternalLink, ShieldAlert } from "lucide-react";
+import { BookOpen, Check, Clock, Copy, Download, ExternalLink } from "lucide-react";
 import { SectionHeader } from "../components/SectionHeader";
 import { siteConfig } from "../data/siteConfig";
 
@@ -7,7 +7,6 @@ export function DownloadSection() {
   const ready = siteConfig.downloadAvailable && siteConfig.downloadUrl !== null;
   const [copied, setCopied] = useState(false);
   const [downloadTriggered, setDownloadTriggered] = useState(false);
-  const [releaseOpen, setReleaseOpen] = useState(true);
 
   const handleCopySha = async () => {
     if (!siteConfig.sha256 || typeof navigator === "undefined" || !navigator.clipboard) {
@@ -193,42 +192,6 @@ export function DownloadSection() {
                 </span>
               </div>
             </dl>
-
-            <div className="download-footnote">
-              <ShieldAlert size={16} className="download-footnote__icon" aria-hidden="true" />
-              <span>
-                Catatan rilis: instalasi default diarahkan ke profil pengguna (per-user) tanpa
-                menghapus konfigurasi atau log pengguna saat pencopotan aplikasi. Aplikasi juga
-                dilengkapi fitur <strong>Check for Updates</strong> otomatis via GitHub Releases.
-              </span>
-            </div>
-
-            {siteConfig.releaseHighlights && siteConfig.releaseHighlights.length > 0 ? (
-              <div className="download-footnote release-notes-box">
-                <button
-                  type="button"
-                  className="release-notes-toggle"
-                  aria-expanded={releaseOpen}
-                  onClick={() => setReleaseOpen((prev) => !prev)}
-                >
-                  <strong>Apa yang Baru di HILALONE v{siteConfig.version}</strong>
-                  <ChevronDown
-                    size={16}
-                    aria-hidden="true"
-                    className={`release-notes-chevron${releaseOpen ? " is-open" : ""}`}
-                  />
-                </button>
-                <div className={`release-notes-drawer${releaseOpen ? " is-open" : ""}`}>
-                  <div className="release-notes-drawer__inner">
-                    <ul className="release-notes-list">
-                      {siteConfig.releaseHighlights.map((item, idx) => (
-                        <li key={idx}>{item}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            ) : null}
           </div>
         </div>
       </div>
