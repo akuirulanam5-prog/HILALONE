@@ -18,8 +18,8 @@
 | 5 | **README update** | `README.md` diperbarui sesuai kondisi aktual v1.2.0 dan diverifikasi di `docs/README_VERIFICATION.md`. | **PASS** |
 | 6 | **Application build result** | PyInstaller ONE-DIR (`build_windows.bat`) sukses menghasilkan `dist\HILALONE\HILALONE.exe`; smoke test exit `0`, versi log `1.2.0`, first show `2.214 s`, first paint `2.393 s`. | **PASS** |
 | 7 | **Installer build result** | Inno Setup 7 (`build_installer.bat`) sukses menghasilkan `release\HILALONE_Setup_v1.2.0.exe`. | **PASS** |
-| 8 | **Installer size** | `261,9 MB` (`274.600.209 byte`) | **PASS** |
-| 9 | **SHA-256** | `8a74e8d8157bd7827743caa21cde1b4400df59341d193212b89b79d8bdb9bf07` (tersimpan di `release\SHA256SUMS.txt`, `RELEASE_NOTES.md`, GitHub Release, dan `website/src/data/siteConfig.ts`) | **PASS** |
+| 8 | **Installer size** | `262,4 MB` (`275.163.669 byte`) | **PASS** |
+| 9 | **SHA-256** | `5f006e35b625c714ac1f23edda822ef9378e41b781ef715c5f28663f6cea501a` (tersimpan di `release\SHA256SUMS.txt`, `RELEASE_NOTES.md`, GitHub Release, dan `website/src/data/siteConfig.ts`) | **PASS** |
 | 10 | **Update notification test** | `tests/test_auto_update_notification.py` lulus (`6/6 passed` pada v1.2.0 dengan target uji `v1.3.0`/`v1.4.0`). | **PASS** |
 | 11 | **Check for Updates test** | `tests/test_updater.py` & `tests/test_help_menu_and_update_gui.py` lulus (`100% passed`), menggunakan layanan tunggal GitHub Releases API + verifikasi SHA-256. | **PASS** |
 | 12 | **About HILALONE test** | Menampilkan versi dinamis `1.2.0 · Channel: Stable`, ringkasan pembaruan v1.2.0, tautan resmi, dan tombol **Check for Updates** yang terhubung ke layanan update utama. | **PASS** |

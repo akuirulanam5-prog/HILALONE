@@ -39,10 +39,10 @@ export const siteConfig: SiteConfig = {
   downloadUrl:
     "https://github.com/akuirulanam5-prog/HILALONE/releases/download/v1.2.0/HILALONE_Setup_v1.2.0.exe",
   installerFilename: "HILALONE_Setup_v1.2.0.exe",
-  fileSize: "261,9 MB (274.600.209 byte)",
+  fileSize: "262,4 MB (275.163.669 byte)",
   supportedWindows: "Windows 10 dan 11 (64-bit, installer per-user)",
   releaseDate: "7 Desember 2026",
-  sha256: "8a74e8d8157bd7827743caa21cde1b4400df59341d193212b89b79d8bdb9bf07",
+  sha256: "5f006e35b625c714ac1f23edda822ef9378e41b781ef715c5f28663f6cea501a",
   releasePageUrl: "https://github.com/akuirulanam5-prog/HILALONE/releases/tag/v1.2.0",
   manualUrl: "/docs/HILALONE_User_Manual_v1.1.3.pdf",
   manualFilename: "HILALONE_User_Manual_v1.1.3.pdf",

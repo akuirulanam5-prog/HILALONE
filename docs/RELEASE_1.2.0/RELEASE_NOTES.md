@@ -14,5 +14,5 @@
 ### Informasi Unduhan
 - **Platform**: Windows 10 / 11 (64-bit, installer per-user)
 - **Nama Installer**: `HILALONE_Setup_v1.2.0.exe`
-- **Ukuran File**: `261,9 MB` (`274.600.209 byte`)
-- **SHA-256**: `8a74e8d8157bd7827743caa21cde1b4400df59341d193212b89b79d8bdb9bf07`
+- **Ukuran File**: `262,4 MB` (`275.163.669 byte`)
+- **SHA-256**: `5f006e35b625c714ac1f23edda822ef9378e41b781ef715c5f28663f6cea501a`

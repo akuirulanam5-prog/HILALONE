@@ -3,7 +3,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 PROJECT_ROOT = Path(SPECPATH).resolve()
 SRC_DIR = PROJECT_ROOT / "src"
@@ -42,6 +42,19 @@ for rel_src, dest_dir in [
 astropy_iers_datas = collect_data_files("astropy_iers_data")
 ultralytics_datas = collect_data_files("ultralytics")
 
+# Binari native torchvision 0.29+ (_C_stable.pyd, image_stable.pyd, & DLL pendukung untuk operator torchvision::nms)
+torchvision_binaries = collect_dynamic_libs("torchvision")
+try:
+    import torchvision as _tv_mod
+
+    _tv_dir = Path(_tv_mod.__file__).resolve().parent
+    for _bin in list(_tv_dir.glob("*.pyd")) + list(_tv_dir.glob("*.dll")):
+        entry = (str(_bin), "torchvision")
+        if entry not in torchvision_binaries:
+            torchvision_binaries.append(entry)
+except Exception:
+    pass
+
 datas = branding_files + svg_icon_files + ahd_model_files + astropy_iers_datas + ultralytics_datas
 
 # Hidden imports spesifik yang terdeteksi dari audit pemanggilan dinamis (termasuk AHD YOLO11n)
@@ -58,6 +71,10 @@ hiddenimports = [
     "cv2",
     "torch",
     "torchvision",
+    "torchvision._C_stable",
+    "torchvision.image_stable",
+    "torchvision.ops",
+    "torchvision.ops.boxes",
     "yaml",
     "psutil",
     "requests",
@@ -156,7 +173,7 @@ excludes = [
 a = Analysis(
     [str(ENTRY_SCRIPT)],
     pathex=[str(SRC_DIR)],
-    binaries=[],
+    binaries=torchvision_binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[str(PROJECT_ROOT / "hooks")],
