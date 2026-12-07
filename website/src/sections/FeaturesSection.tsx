@@ -122,7 +122,7 @@ export function FeaturesSection() {
         <div className="section-panel">
           <div className="section-head-row">
             <SectionHeader
-              eyebrow="Fitur Utama (Audit MVP 1.0)"
+              eyebrow="Fitur Utama (v1.2.0)"
               title="20 Kemampuan Terimplementasi untuk Olah Citra Ilmiah"
               subtitle="Kemampuan inti pemrosesan disorot sebagai fitur prioritas; seluruh daftar diaudit langsung dari kode sumber HILALONE."
               icon={<Layers size={14} aria-hidden="true" />}

@@ -9,7 +9,7 @@ export function RoadmapSection() {
         <SectionHeader
           eyebrow="Peta Jalan Pengembangan"
           title="Roadmap Resmi Tiga Tahap HILALONE"
-          subtitle="Tahap MVP 2.0 dan MVP 3.0 masih berstatus direncanakan (planned) tanpa jadwal rilis tetap agar pengujian keandalan MVP 1.0 tetap terjaga."
+          subtitle="Perjalanan pengembangan HILALONE dari v1.0 hingga v1.2.0 (Quantitative Phase 1–3 & AHD ALPHA) serta rencana validasi lapangan lanjutan."
           centered
           icon={<Milestone size={14} aria-hidden="true" />}
         />

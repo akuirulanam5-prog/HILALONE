@@ -2478,10 +2478,10 @@ dialog.lightbox-dialog::backdrop {
   align-items: center;
   gap: 8px;
   padding: 10px 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  background: rgba(15, 23, 42, 0.65);
-  color: #cbd5e1;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-secondary);
   font-size: 0.85rem;
   font-weight: 600;
   letter-spacing: 0.03em;
@@ -2490,15 +2490,22 @@ dialog.lightbox-dialog::backdrop {
 }
 
 .quant-tab:hover {
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #f8fafc;
+  background: var(--bg-card-subtle);
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
   transform: translateY(-1px);
 }
 
+.quant-tab:active,
 .quant-tab.is-active {
-  background: rgba(14, 165, 233, 0.16);
-  border-color: rgba(56, 189, 248, 0.65);
-  color: #e0f2fe;
+  background: var(--navy-canvas);
+  border-color: var(--navy-canvas);
+  color: var(--navy-text);
+}
+
+.quant-tab:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 
 .quant-showcase {
@@ -2507,30 +2514,31 @@ dialog.lightbox-dialog::backdrop {
   gap: 28px;
   align-items: start;
   padding: 24px;
-  border-radius: 14px;
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  background: rgba(10, 18, 34, 0.72);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
 }
 
 .quant-showcase__eyebrow {
   display: inline-block;
-  font-family: "JetBrains Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: #38bdf8;
+  color: var(--accent-primary);
   margin-bottom: 8px;
 }
 
 .quant-showcase__title {
   font-size: 1.45rem;
   font-weight: 700;
-  color: #f8fafc;
+  color: var(--text-primary);
   margin: 0 0 10px;
 }
 
 .quant-showcase__desc {
-  color: #cbd5e1;
+  color: var(--text-secondary);
   font-size: 0.95rem;
   line-height: 1.6;
   margin: 0 0 16px;
@@ -2539,32 +2547,32 @@ dialog.lightbox-dialog::backdrop {
 .quant-showcase__list {
   margin: 0 0 16px;
   padding-left: 18px;
-  color: #e2e8f0;
+  color: var(--text-primary);
   font-size: 0.92rem;
   line-height: 1.65;
 }
 
 .quant-showcase__exports {
   font-size: 0.86rem;
-  color: #94a3b8;
+  color: var(--text-secondary);
   margin: 0 0 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .quant-showcase__note {
   font-size: 0.82rem;
-  color: #94a3b8;
+  color: var(--text-muted);
   line-height: 1.5;
   margin: 0;
 }
 
 .quant-showcase__media {
   margin: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   overflow: hidden;
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  background: #050a14;
+  border: 1px solid var(--navy-border);
+  background: var(--navy-canvas);
 }
 
 .quant-showcase__media img {
@@ -2576,8 +2584,8 @@ dialog.lightbox-dialog::backdrop {
 .quant-showcase__media figcaption {
   padding: 10px 14px;
   font-size: 0.8rem;
-  color: #94a3b8;
-  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  color: var(--navy-text-secondary);
+  border-top: 1px solid var(--navy-border);
 }
 
 @media (max-width: 960px) {

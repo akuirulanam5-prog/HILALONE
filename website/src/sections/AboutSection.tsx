@@ -1,6 +1,5 @@
-import { AlertTriangle, BookOpenCheck } from "lucide-react";
+import { BookOpenCheck } from "lucide-react";
 import { ABOUT_PILLARS } from "../data/hilaloneData";
-import { siteConfig } from "../data/siteConfig";
 
 const PROOF_METRICS = [
   {
@@ -63,16 +62,6 @@ export function AboutSection() {
                 menjaga kanal asli mono maupun RGB, dan memisahkan master ilmiah dari pratinjau
                 layar.
               </p>
-
-              <div className="notice-banner" role="note">
-                <AlertTriangle size={18} className="notice-banner__icon" aria-hidden="true" />
-                <div>
-                  <strong>Batasan Jujur MVP 1.0 (v{siteConfig.version}):</strong> HILALONE merupakan
-                  perangkat lunak pengolahan citra astronomi dan <strong>belum</strong> memiliki
-                  fitur deteksi hilal otomatis, analisis kuantitatif visibilitas, ataupun penentuan
-                  keberhasilan rukyat.
-                </div>
-              </div>
             </div>
           </div>
 

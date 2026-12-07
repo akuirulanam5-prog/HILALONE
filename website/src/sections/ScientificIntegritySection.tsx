@@ -36,7 +36,7 @@ export function ScientificIntegritySection() {
 
         <div className="integrity-rules-band">
           <h3 className="integrity-rules-band__heading">
-            Jaminan Transparansi &amp; Larangan Pemrosesan MVP 1.0
+            Jaminan Transparansi &amp; Prinsip Ilmiah
           </h3>
           <ul className="rules-list">
             {NON_INVENTION_RULES.map((rule) => (
