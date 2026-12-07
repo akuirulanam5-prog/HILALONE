@@ -1,7 +1,6 @@
 import { Navbar } from "./components/Navbar";
 import { ScrollProgressBar } from "./components/ScrollProgressBar";
 import { useObservatoryMotion } from "./hooks/useScrollReveal";
-import { AboutSection } from "./sections/AboutSection";
 import { DownloadSection } from "./sections/DownloadSection";
 import { ExploreHilaloneSection } from "./sections/ExploreHilaloneSection";
 import { FaqSection } from "./sections/FaqSection";
@@ -32,7 +31,6 @@ export function App() {
         <div className="reveal-section"><QuantitativeSection /></div>
         <div className="reveal-section"><WorkflowSection /></div>
         <div className="reveal-section"><PreviewGallerySection /></div>
-        <div className="reveal-section"><AboutSection /></div>
         <div className="reveal-section"><ScientificIntegritySection /></div>
         <div className="reveal-section"><SpecificationsSection /></div>
         <div className="reveal-section"><RoadmapSection /></div>

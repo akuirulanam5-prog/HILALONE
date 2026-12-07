@@ -44,9 +44,6 @@ export function Footer() {
                 <a href="#antarmuka">Pratinjau Antarmuka</a>
               </li>
               <li>
-                <a href="#tentang">Tentang HILALONE</a>
-              </li>
-              <li>
                 <a href="#integritas">Integritas Ilmiah</a>
               </li>
               <li>
