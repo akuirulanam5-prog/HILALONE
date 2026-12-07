@@ -741,7 +741,10 @@ body.is-tab-hidden .obs-star-dot {
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
-  animation: sciDraw 0.9s var(--ease-enter) 0.1s forwards;
+}
+
+.sci-viz.is-in-view .sci-viz__draw {
+  animation: sciDraw 1s var(--ease-enter) 0.12s forwards;
 }
 
 .sci-viz__draw--bg {
@@ -758,7 +761,75 @@ body.is-tab-hidden .obs-star-dot {
 
 .sci-viz__mask {
   opacity: 0;
-  animation: obsFadeIn 0.55s var(--ease-enter) 0.15s forwards;
+}
+
+.sci-viz.is-in-view .sci-viz__mask {
+  animation: obsFadeIn 0.6s var(--ease-enter) 0.18s forwards;
+}
+
+/* Living ambient motion saat visualisasi berada di viewport */
+.sci-viz__scan {
+  stroke: rgba(56, 189, 248, 0.28);
+  stroke-width: 1.2;
+  opacity: 0;
+}
+
+.sci-viz.is-in-view .sci-viz__scan {
+  animation: sciScanSweep 4.8s var(--ease-reversible) 0.8s infinite;
+}
+
+.sci-viz__pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sci-viz.is-in-view .sci-viz__pulse {
+  animation: sciPulseDot 2.8s var(--ease-reversible) infinite;
+}
+
+.sci-viz.is-in-view .sci-viz__pulse--delay {
+  animation-delay: 1.4s;
+}
+
+.sci-viz__flow {
+  stroke: rgba(224, 242, 254, 0.9);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 14 86;
+  stroke-dashoffset: 100;
+  opacity: 0;
+}
+
+.sci-viz.is-in-view .sci-viz__flow {
+  animation: sciCenterlineFlow 3.6s linear 0.9s infinite;
+}
+
+.sci-viz.is-in-view .sci-viz__slice {
+  animation: sciSlicePulse 2.8s var(--ease-reversible) infinite;
+}
+
+.sci-viz.is-in-view .sci-viz__slice--b {
+  animation-delay: 0.45s;
+}
+
+.sci-viz.is-in-view .sci-viz__slice--c {
+  animation-delay: 0.9s;
+}
+
+.sci-viz__radius-sweep {
+  transform-origin: 90px 48px;
+}
+
+.sci-viz.is-in-view .sci-viz__radius-sweep {
+  animation: sciRadiusSweep 5.2s var(--ease-reversible) 0.8s infinite alternate;
+}
+
+body.is-tab-hidden .sci-viz__scan,
+body.is-tab-hidden .sci-viz__pulse,
+body.is-tab-hidden .sci-viz__flow,
+body.is-tab-hidden .sci-viz__slice,
+body.is-tab-hidden .sci-viz__radius-sweep {
+  animation-play-state: paused;
 }
 
 .sci-viz__pt {
@@ -772,6 +843,69 @@ body.is-tab-hidden .obs-star-dot {
 @keyframes sciDraw {
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sciScanSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  12% {
+    opacity: 0.85;
+  }
+  88% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(272px);
+  }
+}
+
+@keyframes sciPulseDot {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes sciCenterlineFlow {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 100;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  88% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -14;
+  }
+}
+
+@keyframes sciSlicePulse {
+  0%, 100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes sciRadiusSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(126deg);
   }
 }
 
@@ -885,6 +1019,11 @@ body.is-tab-hidden .obs-star-dot {
   .explore-carousel__progress-fill,
   .sci-viz__draw,
   .sci-viz__mask,
+  .sci-viz__scan,
+  .sci-viz__pulse,
+  .sci-viz__flow,
+  .sci-viz__slice,
+  .sci-viz__radius-sweep,
   .download-feedback,
   .release-notes-drawer,
   .quant-showcase--animated,

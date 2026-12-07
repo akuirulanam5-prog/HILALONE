@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 
 interface ScientificVizMiniProps {
   readonly phase: "phase1" | "phase2" | "phase3";
@@ -11,18 +12,60 @@ const CURVATURE_POINTS = [
 ] as const;
 
 export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [inView, setInView] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [selectedPoint, setSelectedPoint] = useState<number>(1);
+
+  // Mulai animasi tepat saat visualisasi masuk ke area pandang (scroll)
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInView(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]) {
+          setInView(entries[0].isIntersecting);
+        }
+      },
+      { threshold: 0.3 }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [phase]);
+
+  // Pada Phase 3: sorot titik profil kelengkungan secara otomatis saat terlihat (jeda saat hover/reduced-motion)
+  useEffect(() => {
+    if (phase !== "phase3" || !inView || isHovered || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {
+        setSelectedPoint((prev) => (prev + 1) % CURVATURE_POINTS.length);
+      }
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [phase, inView, isHovered, prefersReducedMotion]);
+
   const activePt = CURVATURE_POINTS[selectedPoint] ?? CURVATURE_POINTS[1];
+  const stateClass = `sci-viz${inView ? " is-in-view" : ""}`;
 
   if (phase === "phase1") {
     return (
-      <div className="sci-viz" aria-label="Ilustrasi kurva distribusi fotometri sinyal dan latar langit">
+      <div
+        ref={rootRef}
+        className={stateClass}
+        aria-label="Ilustrasi kurva distribusi fotometri sinyal dan latar langit"
+      >
         <div className="sci-viz__head">
           <span className="sci-viz__label">ILUSTRASI DISTRIBUSI FOTOMETRI</span>
           <span className="sci-viz__unit">Satuan: ADU linear · Contoh sampel</span>
         </div>
         <svg className="sci-viz__svg" viewBox="0 0 320 96" fill="none">
           <line x1="16" y1="80" x2="304" y2="80" stroke="rgba(148,179,219,0.28)" strokeWidth="1" />
+          {/* Gentle scanning probe line */}
+          <line className="sci-viz__scan" x1="24" y1="16" x2="24" y2="80" />
           {/* Sky Background distribution */}
           <path
             className="sci-viz__draw sci-viz__draw--bg"
@@ -37,8 +80,10 @@ export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
           />
           {/* Median BG marker */}
           <line x1="92" y1="16" x2="92" y2="80" stroke="#93c5fd" strokeDasharray="3 3" strokeWidth="1.2" />
+          <circle className="sci-viz__pulse" cx="92" cy="22" r="3" fill="#93c5fd" />
           {/* Mean Signal marker */}
           <line x1="228" y1="24" x2="228" y2="80" stroke="#38bdf8" strokeDasharray="3 3" strokeWidth="1.2" />
+          <circle className="sci-viz__pulse sci-viz__pulse--delay" cx="228" cy="34" r="3.4" fill="#38bdf8" />
           <text x="92" y="12" fill="#94a3b8" fontSize="8.5" textAnchor="middle" fontFamily="monospace">
             μ_b (Sky BG)
           </text>
@@ -52,7 +97,11 @@ export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
 
   if (phase === "phase2") {
     return (
-      <div className="sci-viz" aria-label="Ilustrasi kontur sabit, centerline, dan irisan ketebalan morfometri">
+      <div
+        ref={rootRef}
+        className={stateClass}
+        aria-label="Ilustrasi kontur sabit, centerline, dan irisan ketebalan morfometri"
+      >
         <div className="sci-viz__head">
           <span className="sci-viz__label">ILUSTRASI CENTERLINE &amp; KETEBALAN</span>
           <span className="sci-viz__unit">Satuan: piksel (px) · Contoh sampel</span>
@@ -72,12 +121,18 @@ export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
             pathLength={100}
             d="M52 30 Q160 76 268 30"
           />
+          {/* Traveling centerline pulse highlight */}
+          <path
+            className="sci-viz__flow"
+            pathLength={100}
+            d="M52 30 Q160 76 268 30"
+          />
           {/* Cross-section markers */}
-          <line x1="108" y1="43" x2="102" y2="57" stroke="#f3cd7a" strokeWidth="1.4" />
-          <line x1="160" y1="53" x2="160" y2="69" stroke="#f3cd7a" strokeWidth="1.4" />
-          <line x1="212" y1="43" x2="218" y2="57" stroke="#f3cd7a" strokeWidth="1.4" />
-          <circle cx="52" cy="30" r="3" fill="#34d399" />
-          <circle cx="268" cy="30" r="3" fill="#fb923c" />
+          <line className="sci-viz__slice" x1="108" y1="43" x2="102" y2="57" stroke="#f3cd7a" strokeWidth="1.4" />
+          <line className="sci-viz__slice sci-viz__slice--b" x1="160" y1="53" x2="160" y2="69" stroke="#f3cd7a" strokeWidth="1.4" />
+          <line className="sci-viz__slice sci-viz__slice--c" x1="212" y1="43" x2="218" y2="57" stroke="#f3cd7a" strokeWidth="1.4" />
+          <circle className="sci-viz__pulse" cx="52" cy="30" r="3" fill="#34d399" />
+          <circle className="sci-viz__pulse sci-viz__pulse--delay" cx="268" cy="30" r="3" fill="#fb923c" />
           <text x="44" y="22" fill="#34d399" fontSize="8.5" fontFamily="monospace">A</text>
           <text x="272" y="22" fill="#fb923c" fontSize="8.5" fontFamily="monospace">B</text>
           <text x="160" y="88" fill="#94a3b8" fontSize="8.5" textAnchor="middle" fontFamily="monospace">
@@ -89,7 +144,13 @@ export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
   }
 
   return (
-    <div className="sci-viz" aria-label="Ilustrasi circle fitting, chord, sagitta, dan profil kelengkungan lokal">
+    <div
+      ref={rootRef}
+      className={stateClass}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      aria-label="Ilustrasi circle fitting, chord, sagitta, dan profil kelengkungan lokal"
+    >
       <div className="sci-viz__head">
         <span className="sci-viz__label">ILUSTRASI GEOMETRI &amp; KELENGKUNGAN</span>
         <span className="sci-viz__unit">{activePt.label}: {activePt.kappa}</span>
@@ -100,12 +161,15 @@ export function ScientificVizMini({ phase }: ScientificVizMiniProps) {
           <circle cx="90" cy="48" r="36" stroke="rgba(148,179,219,0.22)" strokeDasharray="3 4" strokeWidth="1" />
           {/* Fitted arc */}
           <path className="sci-viz__draw sci-viz__draw--sig" pathLength={100} d="M58 64 A36 36 0 0 0 122 64" />
-          {/* Center, Radius, Chord & Sagitta */}
-          <circle cx="90" cy="48" r="2.4" fill="#38bdf8" />
-          <line x1="90" y1="48" x2="122" y2="64" stroke="#93c5fd" strokeWidth="1" />
+          {/* Center, Animated Sweeping Radius, Chord & Sagitta */}
+          <g className="sci-viz__radius-sweep">
+            <line x1="90" y1="48" x2="122" y2="64" stroke="#93c5fd" strokeWidth="1.2" />
+            <circle cx="122" cy="64" r="2.2" fill="#93c5fd" />
+          </g>
+          <circle className="sci-viz__pulse" cx="90" cy="48" r="2.6" fill="#38bdf8" />
           <line x1="58" y1="64" x2="122" y2="64" stroke="#f3cd7a" strokeWidth="1.1" />
           <line x1="90" y1="64" x2="90" y2="84" stroke="#34d399" strokeWidth="1.3" />
-          <text x="90" y="42" fill="#94a3b8" fontSize="8" textAnchor="middle" fontFamily="monospace">O · 90.83°</text>
+          <text x="90" y="40" fill="#94a3b8" fontSize="8" textAnchor="middle" fontFamily="monospace">O · 90.83°</text>
           <text x="114" y="54" fill="#93c5fd" fontSize="7.5" fontFamily="monospace">R</text>
           <text x="90" y="94" fill="#34d399" fontSize="7.5" textAnchor="middle" fontFamily="monospace">chord / sagitta</text>
         </svg>
