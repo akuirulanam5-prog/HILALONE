@@ -82,6 +82,7 @@ export function HeroSection() {
                 {/* Crescent outline drawn smoothly once on entrance -> subtle fill fade-in */}
                 <path
                   className="obs-crescent-stroke"
+                  pathLength={100}
                   d="M278 106 A90 90 0 1 0 278 274 A70 70 0 1 1 278 106 Z"
                 />
 

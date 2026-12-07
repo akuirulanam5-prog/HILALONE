@@ -102,8 +102,8 @@ section[id] {
   stroke-linecap: round;
   stroke-linejoin: round;
   fill: rgba(56, 189, 248, 0);
-  stroke-dasharray: 520;
-  stroke-dashoffset: 520;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
   animation:
     obsCrescentDraw 1.25s var(--ease-out) 0.1s forwards,
     obsCrescentFill 0.65s var(--ease-out) 1.05s forwards;
