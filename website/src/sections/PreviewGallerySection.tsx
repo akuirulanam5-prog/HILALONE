@@ -7,10 +7,19 @@ import { siteConfig } from "../data/siteConfig";
 
 export function PreviewGallerySection() {
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [pushDir, setPushDir] = useState<"none" | "next" | "prev">("none");
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+
+  const selectShot = (nextIdx: number, dir?: "next" | "prev") => {
+    const wrapped = (nextIdx + SCREENSHOTS.length) % SCREENSHOTS.length;
+    setPushDir(dir ?? (wrapped >= selectedIdx ? "next" : "prev"));
+    setSelectedIdx(wrapped);
+  };
 
   const active = SCREENSHOTS[selectedIdx];
   const peek = SCREENSHOTS[(selectedIdx + 1) % SCREENSHOTS.length];
+  const pushClass =
+    pushDir === "next" ? " push-in--next" : pushDir === "prev" ? " push-in--prev" : "";
 
   return (
     <section id="antarmuka" className="section section--light">
@@ -43,7 +52,8 @@ export function PreviewGallerySection() {
                 aria-label={`Perbesar screenshot: ${active.title}`}
               >
                 <img
-                  className="gallery-stage__img"
+                  key={active.id}
+                  className={`gallery-stage__img${pushClass}`}
                   src={active.src1600}
                   srcSet={`${active.src800} 800w, ${active.src1600} 1600w`}
                   sizes="(max-width: 900px) 100vw, 680px"
@@ -79,9 +89,7 @@ export function PreviewGallerySection() {
                   <button
                     type="button"
                     className="btn btn--secondary btn--sm"
-                    onClick={() =>
-                      setSelectedIdx((selectedIdx - 1 + SCREENSHOTS.length) % SCREENSHOTS.length)
-                    }
+                    onClick={() => selectShot(selectedIdx - 1, "prev")}
                     aria-label="Screenshot sebelumnya"
                   >
                     <ChevronLeft size={16} aria-hidden="true" />
@@ -90,7 +98,7 @@ export function PreviewGallerySection() {
                   <button
                     type="button"
                     className="btn btn--secondary btn--sm"
-                    onClick={() => setSelectedIdx((selectedIdx + 1) % SCREENSHOTS.length)}
+                    onClick={() => selectShot(selectedIdx + 1, "next")}
                     aria-label="Screenshot berikutnya"
                   >
                     <span>Berikutnya</span>
@@ -119,7 +127,7 @@ export function PreviewGallerySection() {
                   type="button"
                   className={`thumb-btn${isActive ? " is-active" : ""}`}
                   aria-pressed={isActive}
-                  onClick={() => setSelectedIdx(idx)}
+                  onClick={() => selectShot(idx)}
                 >
                   <img
                     src={shot.src800}

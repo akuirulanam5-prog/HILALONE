@@ -37,6 +37,7 @@ export function ProductScreenshotCarousel({
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   const [activeIndex, setActiveIndex] = useState(0);
+  const [pushDir, setPushDir] = useState<"next" | "prev">("next");
   const [inViewport, setInViewport] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [isFocused, setIsFocused] = useState(false);
@@ -61,17 +62,18 @@ export function ProductScreenshotCarousel({
   const count = slides.length;
 
   const goToSlide = useCallback(
-    (nextIndex: number) => {
+    (nextIndex: number, explicitDir?: "next" | "prev") => {
       if (count === 0) return;
       const wrapped = ((nextIndex % count) + count) % count;
+      setPushDir(explicitDir ?? (wrapped >= activeIndex ? "next" : "prev"));
       setActiveIndex(wrapped);
       setProgressCycle((c) => c + 1);
     },
-    [count]
+    [count, activeIndex]
   );
 
-  const goNext = useCallback(() => goToSlide(activeIndex + 1), [activeIndex, goToSlide]);
-  const goPrev = useCallback(() => goToSlide(activeIndex - 1), [activeIndex, goToSlide]);
+  const goNext = useCallback(() => goToSlide(activeIndex + 1, "next"), [activeIndex, goToSlide]);
+  const goPrev = useCallback(() => goToSlide(activeIndex - 1, "prev"), [activeIndex, goToSlide]);
 
   // 1. Viewport detection: autoplay runs ONLY when carousel is in viewport
   useEffect(() => {
@@ -365,7 +367,10 @@ export function ProductScreenshotCarousel({
 
       {/* Caption & Navigation Dots */}
       <div className="explore-carousel__footer">
-        <div key={activeSlide.id} className="explore-carousel__copy">
+        <div
+          key={activeSlide.id}
+          className={`explore-carousel__copy push-in--${pushDir}`}
+        >
           <h3 className="explore-carousel__title">{activeSlide.title}</h3>
           <p className="explore-carousel__desc">{activeSlide.description}</p>
         </div>

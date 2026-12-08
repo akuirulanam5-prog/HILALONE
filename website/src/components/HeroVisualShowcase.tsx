@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Crosshair, Moon, SunMedium } from "lucide-react";
+import { useMorphIndicator } from "../hooks/useMorphIndicator";
 
 type ShowcaseMode = "basic" | "ahd" | "night";
+
+const MODE_ORDER: readonly ShowcaseMode[] = ["basic", "ahd", "night"];
 
 const SHOWCASE_MODES: Record<
   ShowcaseMode,
@@ -42,11 +45,30 @@ const SHOWCASE_MODES: Record<
 
 export function HeroVisualShowcase() {
   const [mode, setMode] = useState<ShowcaseMode>("basic");
+  const [direction, setDirection] = useState<"none" | "next" | "prev">("none");
+  const toggleGroupRef = useRef<HTMLDivElement | null>(null);
+  const morph = useMorphIndicator(toggleGroupRef, mode);
+
   const active = SHOWCASE_MODES[mode];
   const iconWebp = "/branding/hilalone-icon-standard-96.webp";
 
+  const handleSelectMode = (nextMode: ShowcaseMode) => {
+    if (nextMode === mode) return;
+    const prevIdx = MODE_ORDER.indexOf(mode);
+    const nextIdx = MODE_ORDER.indexOf(nextMode);
+    setDirection(nextIdx >= prevIdx ? "next" : "prev");
+    setMode(nextMode);
+  };
+
+  const pushClass =
+    direction === "next"
+      ? " push-in--next"
+      : direction === "prev"
+      ? " push-in--prev"
+      : "";
+
   return (
-    <figure className={`hero-visual${active.isNight ? " hero-visual--night" : ""}`}>
+    <figure className={`hero-visual hero-visual--reveal${active.isNight ? " hero-visual--night" : ""}`}>
       <div className="hero-visual__topbar">
         <div className="hero-visual__identity">
           <img
@@ -60,12 +82,29 @@ export function HeroVisualShowcase() {
           <span className="hero-visual__status-pill">{active.badge}</span>
         </div>
 
-        <div className="theme-toggle-group" role="group" aria-label="Pilih pratinjau antarmuka HILALONE">
+        <div
+          ref={toggleGroupRef}
+          className="theme-toggle-group theme-toggle-group--morph"
+          role="group"
+          aria-label="Pilih pratinjau antarmuka HILALONE"
+        >
+          {morph.ready ? (
+            <span
+              className="morph-pill morph-pill--hero"
+              aria-hidden="true"
+              style={{
+                width: `${morph.width}px`,
+                height: `${morph.height}px`,
+                transform: `translate3d(${morph.x}px, ${morph.y}px, 0)`,
+              }}
+            />
+          ) : null}
+
           <button
             type="button"
             className={`theme-toggle-btn${mode === "basic" ? " is-active" : ""}`}
             aria-pressed={mode === "basic"}
-            onClick={() => setMode("basic")}
+            onClick={() => handleSelectMode("basic")}
           >
             <SunMedium size={14} aria-hidden="true" />
             <span>BASIC</span>
@@ -74,7 +113,7 @@ export function HeroVisualShowcase() {
             type="button"
             className={`theme-toggle-btn${mode === "ahd" ? " is-active" : ""}`}
             aria-pressed={mode === "ahd"}
-            onClick={() => setMode("ahd")}
+            onClick={() => handleSelectMode("ahd")}
           >
             <Crosshair size={14} aria-hidden="true" />
             <span>AHD</span>
@@ -83,7 +122,7 @@ export function HeroVisualShowcase() {
             type="button"
             className={`theme-toggle-btn${mode === "night" ? " is-active" : ""}`}
             aria-pressed={mode === "night"}
-            onClick={() => setMode("night")}
+            onClick={() => handleSelectMode("night")}
           >
             <Moon size={14} aria-hidden="true" />
             <span>Night Red</span>
@@ -94,6 +133,7 @@ export function HeroVisualShowcase() {
       <div className="hero-visual__screen">
         <img
           key={active.src}
+          className={`hero-visual__img${pushClass}`}
           src={active.src}
           alt={active.alt}
           width={1024}
@@ -102,7 +142,7 @@ export function HeroVisualShowcase() {
         />
       </div>
 
-      <figcaption className="hero-visual__caption">
+      <figcaption key={mode} className={`hero-visual__caption${pushClass}`}>
         <span>Tangkapan Layar Aktual HILALONE v1.2.0</span>
         <span>{active.caption}</span>
       </figcaption>

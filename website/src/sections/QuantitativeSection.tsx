@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Activity, Compass, Ruler } from "lucide-react";
 import { ScientificVizMini } from "../components/ScientificVizMini";
 import { SectionHeader } from "../components/SectionHeader";
+import { useMorphIndicator } from "../hooks/useMorphIndicator";
 
 interface QuantPhaseSpec {
   readonly id: "phase1" | "phase2" | "phase3";
@@ -73,7 +74,26 @@ const PHASE_ICONS = {
 
 export function QuantitativeSection() {
   const [activeId, setActiveId] = useState<QuantPhaseSpec["id"]>("phase1");
-  const active = QUANT_PHASES.find((p) => p.id === activeId) ?? QUANT_PHASES[0];
+  const [direction, setDirection] = useState<"none" | "next" | "prev">("none");
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  const morph = useMorphIndicator(tabsRef, activeId);
+
+  const activeIndex = Math.max(0, QUANT_PHASES.findIndex((p) => p.id === activeId));
+  const active = QUANT_PHASES[activeIndex] ?? QUANT_PHASES[0];
+
+  const handleSelectPhase = (nextId: QuantPhaseSpec["id"]) => {
+    if (nextId === activeId) return;
+    const nextIdx = QUANT_PHASES.findIndex((p) => p.id === nextId);
+    setDirection(nextIdx >= activeIndex ? "next" : "prev");
+    setActiveId(nextId);
+  };
+
+  const pushClass =
+    direction === "next"
+      ? " push-in--next"
+      : direction === "prev"
+      ? " push-in--prev"
+      : "";
 
   return (
     <section id="kuantitatif" className="section section--alt">
@@ -92,7 +112,24 @@ export function QuantitativeSection() {
           <span>03 GEOMETRY</span>
         </div>
 
-        <div className="quant-tabs" role="tablist" aria-label="Fase Analisis Kuantitatif">
+        <div
+          ref={tabsRef}
+          className="quant-tabs quant-tabs--morph"
+          role="tablist"
+          aria-label="Fase Analisis Kuantitatif"
+        >
+          {morph.ready ? (
+            <span
+              className="morph-pill morph-pill--quant"
+              aria-hidden="true"
+              style={{
+                width: `${morph.width}px`,
+                height: `${morph.height}px`,
+                transform: `translate3d(${morph.x}px, ${morph.y}px, 0)`,
+              }}
+            />
+          ) : null}
+
           {QUANT_PHASES.map((phase) => {
             const IconComp = PHASE_ICONS[phase.id];
             const isSelected = phase.id === activeId;
@@ -103,7 +140,7 @@ export function QuantitativeSection() {
                 role="tab"
                 aria-selected={isSelected}
                 className={`quant-tab${isSelected ? " is-active" : ""}`}
-                onClick={() => setActiveId(phase.id)}
+                onClick={() => handleSelectPhase(phase.id)}
               >
                 <IconComp size={16} aria-hidden="true" />
                 <span>{phase.badge}</span>
@@ -112,7 +149,7 @@ export function QuantitativeSection() {
           })}
         </div>
 
-        <div key={active.id} className="quant-showcase quant-showcase--animated" role="tabpanel">
+        <div key={active.id} className={`quant-showcase${pushClass}`} role="tabpanel">
           <div className="quant-showcase__info">
             <span className="quant-showcase__eyebrow">{active.badge}</span>
             <h3 className="quant-showcase__title">{active.title}</h3>

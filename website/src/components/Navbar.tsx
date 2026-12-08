@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, Menu, X } from "lucide-react";
 import { siteConfig } from "../data/siteConfig";
+import { useMorphIndicator } from "../hooks/useMorphIndicator";
 
 interface NavItem {
   readonly href: string;
@@ -27,6 +28,7 @@ export function Navbar() {
   const [isMeasuring, setIsMeasuring] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeId, setActiveId] = useState<string>("jelajahi");
+  const navMorph = useMorphIndicator(menuRef, `${activeId}-${isWide}`, "a.is-active");
 
   // Pantau seksi aktif untuk penanda lokasi saat scroll
   useEffect(() => {
@@ -212,6 +214,16 @@ export function Navbar() {
             id="site-menu"
             className={`nav-links${!isWide && menuOpen ? " is-open-fallback" : ""}`}
           >
+            {isWide && navMorph.ready ? (
+              <li
+                className="morph-nav-underline"
+                aria-hidden="true"
+                style={{
+                  width: `${Math.max(12, navMorph.width - 20)}px`,
+                  transform: `translate3d(${navMorph.x + 10}px, 0, 0)`,
+                }}
+              />
+            ) : null}
             {NAV_ITEMS.map((item) => (
               <li key={item.id}>
                 <a

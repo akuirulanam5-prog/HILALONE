@@ -8,9 +8,10 @@
   /* Motion Design System V2 — Unified Duration & Easing Tokens */
   --motion-instant: 120ms;
   --motion-hover: 180ms;
-  --motion-tab: 220ms;
-  --motion-content: 320ms;
-  --motion-carousel: 620ms;
+  --motion-tab: 240ms;
+  --motion-content: 380ms;
+  --motion-reveal: 600ms;
+  --motion-carousel: 460ms;
 
   /* Backward-compatible aliases */
   --duration-press: var(--motion-instant);
@@ -236,7 +237,7 @@ body.is-tab-hidden .obs-star-dot {
   transform: translateY(-2px);
 }
 
-.hero-visual__screen img {
+.hero-visual__screen img:not(.push-in--next):not(.push-in--prev) {
   animation: heroScreenFade var(--duration-fast) var(--ease-out);
 }
 
@@ -975,7 +976,178 @@ body.is-tab-hidden .sci-viz__radius-sweep {
 }
 
 /* ----------------------------------------------------------------------------
- * 7. Responsive Restraint (Mobile <= 768px)
+ * 7. Signature Transitions: REVEAL (clip-path), PUSH (directional), MORPH (pill)
+ * -------------------------------------------------------------------------- */
+
+/* A. REVEAL — Hero Visual & Varied Scroll-Triggered Media Reveals */
+.hero-visual--reveal {
+  animation: heroClipReveal var(--motion-reveal) var(--ease-enter) 0.22s both;
+}
+
+@keyframes heroClipReveal {
+  from {
+    opacity: 0.25;
+    clip-path: inset(0 0 10% 0 round var(--radius-lg));
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0 round var(--radius-lg));
+  }
+}
+
+.reveal-section .explore-carousel__viewport {
+  clip-path: inset(0 7% 0 0);
+  opacity: 0.4;
+  transition:
+    clip-path var(--motion-reveal) var(--ease-enter) 60ms,
+    opacity var(--motion-reveal) var(--ease-enter) 60ms;
+}
+
+.reveal-section.is-visible .explore-carousel__viewport {
+  clip-path: inset(0 0 0 0);
+  opacity: 1;
+}
+
+.reveal-section .quant-showcase__media {
+  clip-path: inset(8% 0 0 0 round var(--radius-md));
+  opacity: 0.45;
+  transition:
+    clip-path var(--motion-reveal) var(--ease-enter) 80ms,
+    opacity var(--motion-reveal) var(--ease-enter) 80ms;
+}
+
+.reveal-section.is-visible .quant-showcase__media {
+  clip-path: inset(0 0 0 0 round var(--radius-md));
+  opacity: 1;
+}
+
+.reveal-section .gallery-deck__front {
+  clip-path: inset(0 0 8% 0 round var(--radius-lg));
+  opacity: 0.45;
+  transition:
+    clip-path var(--motion-reveal) var(--ease-enter) 80ms,
+    opacity var(--motion-reveal) var(--ease-enter) 80ms,
+    transform var(--motion-content) var(--ease-surface),
+    box-shadow var(--motion-content) var(--ease-surface),
+    border-color var(--motion-hover) var(--ease-reversible);
+}
+
+.reveal-section.is-visible .gallery-deck__front {
+  clip-path: inset(0 0 0 0 round var(--radius-lg));
+  opacity: 1;
+}
+
+/* C. PUSH — Directional Interruptible Feature Transitions */
+.push-in--next {
+  animation: pushInFromRight 400ms var(--ease-enter);
+}
+
+.push-in--prev {
+  animation: pushInFromLeft 400ms var(--ease-enter);
+}
+
+@keyframes pushInFromRight {
+  from {
+    opacity: 0.35;
+    transform: translate3d(22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pushInFromLeft {
+  from {
+    opacity: 0.35;
+    transform: translate3d(-22px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* D. MORPH — Shared-Element Sliding Indicators (Navbar, Hero Switcher, Quant Tabs) */
+.theme-toggle-group--morph {
+  position: relative;
+}
+
+.theme-toggle-group--morph .theme-toggle-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-toggle-group--morph:has(.morph-pill--hero) .theme-toggle-btn.is-active {
+  background: transparent;
+}
+
+.morph-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, width;
+  transition:
+    transform 320ms var(--ease-enter),
+    width 320ms var(--ease-enter),
+    height 320ms var(--ease-enter),
+    background-color var(--motion-tab) var(--ease-reversible);
+}
+
+.morph-pill--hero {
+  border-radius: 999px;
+  background: var(--accent-cyan);
+}
+
+.hero-visual--night .morph-pill--hero {
+  background: var(--night-red);
+}
+
+.quant-tabs--morph {
+  position: relative;
+}
+
+.quant-tabs--morph .quant-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.quant-tabs--morph:has(.morph-pill--quant) .quant-tab.is-active {
+  background: transparent;
+  border-color: transparent;
+}
+
+.morph-pill--quant {
+  border-radius: var(--radius-md);
+  background: var(--navy-canvas);
+}
+
+.navbar.is-wide .nav-links {
+  position: relative;
+}
+
+.navbar.is-wide .nav-links:has(.morph-nav-underline) a.is-active::after {
+  display: none;
+}
+
+.morph-nav-underline {
+  position: absolute;
+  left: 0;
+  bottom: 4px;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  pointer-events: none;
+  list-style: none;
+  transition:
+    transform 320ms var(--ease-enter),
+    width 320ms var(--ease-enter);
+}
+
+/* ----------------------------------------------------------------------------
+ * 8. Responsive Restraint (Mobile <= 768px)
  * -------------------------------------------------------------------------- */
 @media (max-width: 768px) {
   .hero-observatory-svg {
@@ -1005,7 +1177,15 @@ body.is-tab-hidden .sci-viz__radius-sweep {
     scroll-behavior: auto;
   }
   .hero-enter,
+  .hero-visual--reveal,
   .reveal-section,
+  .reveal-section .explore-carousel__viewport,
+  .reveal-section .quant-showcase__media,
+  .reveal-section .gallery-deck__front,
+  .push-in--next,
+  .push-in--prev,
+  .morph-pill,
+  .morph-nav-underline,
   .obs-aura,
   .obs-orbit-arc,
   .obs-crescent-stroke,
@@ -1032,6 +1212,7 @@ body.is-tab-hidden .sci-viz__radius-sweep {
     transition: none !important;
     opacity: 1 !important;
     transform: none !important;
+    clip-path: none !important;
     stroke-dashoffset: 0 !important;
   }
   .btn:hover,
